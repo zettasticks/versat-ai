@@ -9,6 +9,17 @@
 #define MIN(A, B) (((A < B) ? (A) : (B)))
 #define MAX(A, B) (((A > B) ? (A) : (B)))
 
+#define ACCEL_ADD 1
+#define ACCEL_RELU 0
+#define ACCEL_MAXPOOL 0
+#define ACCEL_AVERAGEPOOL 0
+#define ACCEL_CONV 1
+#define ACCEL_MATMUL 0
+#define ACCEL_SOFTMAX 0
+#define ACCEL_BATCHNORM 0
+#define ACCEL_LRN 0
+#define ACCEL_GEMM 0
+
 typedef union {
   iptr i;
   float f;
@@ -59,6 +70,7 @@ typedef struct {
 bool CheckCanary(void *memory, int line) {
   CanaryHeader *asHeader = ((CanaryHeader *)memory) - 1;
 
+#if 1
   if (asHeader->firstMarker != 0x12345678) {
     versat_printf("Canary check failed before at line: %d value: %08x \n", line,
                   asHeader->firstMarker);
@@ -73,6 +85,7 @@ bool CheckCanary(void *memory, int line) {
     versat_printf("SecondMarkerPtr: %p\n", asHeader->secondMarkerPtr);
     return false;
   }
+#endif
 
   return true;
 }
@@ -219,6 +232,7 @@ static inline int64_t GetSize(int64_t *dimArray, int dimSize, int index) {
 
 void *Versat_Add(void *inputA, void *inputB, void *output, int index,
                  AddInfo *info) {
+#if ACCEL_ADD
   int64_t *l = VERSAT_AddInfo_firstInputDims(info);
   int64_t *r = VERSAT_AddInfo_secondInputDims(info);
   int64_t *o = VERSAT_AddInfo_broadCastedShape(info);
@@ -233,9 +247,6 @@ void *Versat_Add(void *inputA, void *inputB, void *output, int index,
     SWAP(Dimensions, left, right);
     SWAP(int64_t *, l, r);
   }
-
-  volatile Top_AddConfig *config = &accelConfig->Top_Add;
-  ActivateMergedAccelerator(MergeType_Top_Add);
 
   float *viewA = (float *)inputA;
   float *viewB = (float *)inputB;
@@ -260,10 +271,10 @@ void *Versat_Add(void *inputA, void *inputB, void *output, int index,
     for (int offset = 0; offset < lineLength; offset += maxLineSupported) {
       int trueLength = MIN(maxLineSupported, lineLength - offset);
 
-      Top_Add_Linear(&viewA[indexA + offset], trueLength);
-      Top_Add_Broadcast(&viewB[indexB + (broadcastedB ? 0 : offset)],
-                        trueLength, GetSize(r, d, d - 1));
-      Top_Add_Output(&out[indexO + offset], trueLength);
+      Final_Top_Add_Linear(&viewA[indexA + offset], trueLength);
+      Final_Top_Add_Broadcast(&viewB[indexB + (broadcastedB ? 0 : offset)],
+                              trueLength, GetSize(r, d, d - 1));
+      Final_Top_Add_Output(&out[indexO + offset], trueLength);
 
       RunAccelerator(1);
     }
@@ -277,15 +288,13 @@ void *Versat_Add(void *inputA, void *inputB, void *output, int index,
 
   VERSAT_DisableReadsAndWrites();
   RunAccelerator(2);
+#endif
 
   return output;
 }
 
 void *Versat_Relu(void *inputA, void *output, int index, ReluInfo *info) {
-  volatile Top_ReluConfig *config = &accelConfig->Top_Relu;
-
-  ActivateMergedAccelerator(MergeType_Top_Relu);
-
+#if ACCEL_RELU
   if (inputA == output) {
     // versat_printf("INPLACE RELU\n");
   }
@@ -297,7 +306,7 @@ void *Versat_Relu(void *inputA, void *output, int index, ReluInfo *info) {
   VersatVarSpec sizeSpec = {};
   sizeSpec.min = 1;
   sizeSpec.max = totalSize;
-  Top_Relu_Simple_Size(&sizeSpec);
+  Final_Top_Relu_Simple_Size(&sizeSpec);
 #endif
 
   // TODO: Replace with versat calculated limit
@@ -309,7 +318,7 @@ void *Versat_Relu(void *inputA, void *output, int index, ReluInfo *info) {
   for (int64_t i = 0; i < totalSize; i += maxAtATime) {
     int size = MIN(maxAtATime, totalSize - i);
 
-    Top_Relu_Simple(&inputView[i], &outputView[i], size);
+    Final_Top_Relu_Simple(&inputView[i], &outputView[i], size);
 
     // versat_printf("%llx %d\n", i, size);
     RunAccelerator(1);
@@ -317,8 +326,7 @@ void *Versat_Relu(void *inputA, void *output, int index, ReluInfo *info) {
 
   VERSAT_DisableReadsAndWrites();
   RunAccelerator(2);
-
-  versat_clearCache(NULL, 0);
+#endif
 
   return output;
 }
@@ -350,8 +358,8 @@ void *Versat_Reshape(void *data, void *shape, void *output, int index,
 static inline void MaxPool_ProcessWindow(AdvancedWindow w, int channel,
                                          void *input, void *output,
                                          MaxPoolInfo *info) {
-#if 1
-  volatile Top_MaxpoolConfig *config = &accelConfig->Top_Maxpool;
+#if ACCEL_MAXPOOL
+  // volatile Top_MaxpoolConfig *config = &accelConfig->Top_Maxpool;
 
   int64_t *inputDims = VERSAT_MaxPoolInfo_inputDims(info);
   int64_t *outputDims = VERSAT_MaxPoolInfo_outputDims(info);
@@ -373,14 +381,15 @@ static inline void MaxPool_ProcessWindow(AdvancedWindow w, int channel,
   int strideW = strideDims[1];
   int strideH = strideDims[0];
 
-  Top_Maxpool_Features(input, w.inputX, w.inputY, cInStart, w.actualKernelW,
-                       w.actualKernelH, inputImageW, w.outputW, w.outputH,
-                       strideW, strideH);
+  Final_Top_Maxpool_Features(input, w.inputX, w.inputY, cInStart,
+                             w.actualKernelW, w.actualKernelH, inputImageW,
+                             w.outputW, w.outputH, strideW, strideH);
 
-  Top_Maxpool_Output(output, w.outputX, w.outputY, cOutStart, w.outputW,
-                     w.outputH, outputImageW, stride);
+  Final_Top_Maxpool_Output(output, w.outputX, w.outputY, cOutStart, w.outputW,
+                           w.outputH, outputImageW, stride);
 
-  config->accum.strideMinusOne = stride - 1;
+  Final_Top_Maxpool_Stride(stride);
+  // config->accum.strideMinusOne = stride - 1;
   StartAccelerator();
 #endif
 }
@@ -388,9 +397,9 @@ static inline void MaxPool_ProcessWindow(AdvancedWindow w, int channel,
 // Currently hardcoded for 2D kernels.
 void *Versat_MaxPool(void *inputX, void *output, int index, MaxPoolInfo *info) {
   // forceDoubleLoop = true;
-#if 1
-  volatile Top_MaxpoolConfig *config = &accelConfig->Top_Maxpool;
-  ActivateMergedAccelerator(MergeType_Top_Maxpool);
+#if ACCEL_MAXPOOL
+  // volatile Top_MaxpoolConfig *config = &accelConfig->Top_Maxpool;
+  // ActivateMergedAccelerator(MergeType_Top_Maxpool);
 
   int64_t *inputDims = VERSAT_MaxPoolInfo_inputDims(info);
   int channels = inputDims[1];
@@ -414,15 +423,16 @@ void *Versat_MaxPool(void *inputX, void *output, int index, MaxPoolInfo *info) {
 
   VERSAT_DisableReadsAndWrites();
   RunAccelerator(2);
+#endif
 
   return output;
-#endif
 }
 
 static inline void AveragePool_ProcessWindow(AdvancedWindow w, int channel,
                                              void *input, void *output,
                                              AveragePoolInfo *info) {
-  volatile Top_AveragePoolConfig *config = &accelConfig->Top_AveragePool;
+#if ACCEL_AVERAGEPOOL
+  // volatile Top_AveragePoolConfig *config = &accelConfig->Top_AveragePool;
 
   int64_t *inputDims = VERSAT_AveragePoolInfo_inputDims(info);
   int64_t *outputDims = VERSAT_AveragePoolInfo_outputDims(info);
@@ -449,24 +459,28 @@ static inline void AveragePool_ProcessWindow(AdvancedWindow w, int channel,
                                 (channel * outputImageH * outputImageW) +
                                 (w.outputY * outputImageW) + w.outputX;
 
-  Top_AveragePool_Features(input, w.inputX, w.inputY, cInStart, w.actualKernelW,
-                           w.actualKernelH, inputImageW, w.outputW, w.outputH,
-                           strideW, strideH);
-  Top_AveragePool_Output(correctedOutputStart, 0, 0, 0, w.outputW, w.outputH,
-                         outputImageW, stride);
+  Final_Top_AveragePool_Features(input, w.inputX, w.inputY, cInStart,
+                                 w.actualKernelW, w.actualKernelH, inputImageW,
+                                 w.outputW, w.outputH, strideW, strideH);
+  Final_Top_AveragePool_Output(correctedOutputStart, 0, 0, 0, w.outputW,
+                               w.outputH, outputImageW, stride);
 
-  config->averagePool_accum.strideMinusOne = stride - 1;
-  config->invertedDivisor.constant = NoConvert(1.0f / (float)stride);
+  Final_Top_AveragePool_Init(stride, NoConvert(1.0f / (float)stride));
+
+  // config->averagePool_accum.strideMinusOne = stride - 1;
+  // config->invertedDivisor.constant = NoConvert(1.0f / (float)stride);
   StartAccelerator();
+#endif
 }
 
 // Currently hardcoded for 2D kernels.
 void *Versat_AveragePool(void *inputX, void *output, int index,
                          AveragePoolInfo *info) {
+#if ACCEL_AVERAGEPOOL
   // forceDoubleLoop = true;
 
-  volatile Top_AveragePoolConfig *config = &accelConfig->Top_AveragePool;
-  ActivateMergedAccelerator(MergeType_Top_AveragePool);
+  // volatile Top_AveragePoolConfig *config = &accelConfig->Top_AveragePool;
+  // ActivateMergedAccelerator(MergeType_Top_AveragePool);
 
   int64_t *inputDims = VERSAT_AveragePoolInfo_inputDims(info);
 
@@ -492,6 +506,7 @@ void *Versat_AveragePool(void *inputX, void *output, int index,
   versat_clearCache(NULL, 0);
 
   return output;
+#endif
 }
 
 // The reason everything works is because the inputChannels is being divided by
@@ -502,9 +517,10 @@ void ConvWithBias_ProcessWindow(ExtraInfo extra, AdvancedWindow w, void *inputX,
                                 void *inputW, void *outAddr, float *bias,
                                 ConvInfo *info, int inputC, int outputC,
                                 int g) {
+#if ACCEL_CONV
   // ProfileScope(1, "Window gen begin");
 
-  volatile Top_ConvConfig *config = &accelConfig->Top_Conv;
+  // volatile Top_ConvConfig *config = &accelConfig->Top_Conv;
 
   int64_t *inputDims = VERSAT_ConvInfo_inputDims(info);
   int64_t *outputDims = VERSAT_ConvInfo_outputDims(info);
@@ -538,7 +554,7 @@ void ConvWithBias_ProcessWindow(ExtraInfo extra, AdvancedWindow w, void *inputX,
   int groupOffset = g * inChannelsPerGroup;
 
   // ProfileScope(1, "Before main init function");
-  Top_Conv_FeaturesWeightsOutputs(
+  Final_Top_Conv_FeaturesWeightsOutputs(
       inputX, inputW, outAddr, w.actualKernelW, w.actualKernelH,
       convChannelSize,
 
@@ -556,16 +572,18 @@ void ConvWithBias_ProcessWindow(ExtraInfo extra, AdvancedWindow w, void *inputX,
 
   if (bias == NULL) {
     static float bias = 0.0f;
-    Top_Conv_Bias(&bias, 1, 1, w.outputW, w.outputH, w.actualKernelH,
-                  w.actualKernelW, inputImageC);
+    Final_Top_Conv_Bias(&bias, 1, 1, w.outputW, w.outputH, w.actualKernelH,
+                        w.actualKernelW, inputImageC);
   } else {
-    Top_Conv_Bias(bias + w.startC, w.outputSizeC, stride, w.outputW, w.outputH,
-                  w.actualKernelH, w.actualKernelW, inputImageC);
+    Final_Top_Conv_Bias(bias + w.startC, w.outputSizeC, stride, w.outputW,
+                        w.outputH, w.actualKernelH, w.actualKernelW,
+                        inputImageC);
   }
 
   // ProfileScope(1,"Gonna start accel");
   StartAccelerator();
   // ProfileScope(1, "Window gen end");
+#endif
 }
 
 void *Versat_Conv(void *inputX, void *inputW, void *output, int index,
@@ -589,7 +607,8 @@ void *Versat_ConvWithBias(void *inputX, void *inputW, void *inputB,
                           void *output, int index, ConvInfo *info) {
   ProfileScope(0, "Start Of Conv");
 
-  volatile Top_ConvConfig *config = &accelConfig->Top_Conv;
+#if ACCEL_CONV
+  // volatile Top_ConvConfig *config = &accelConfig->Top_Conv;
 
   int64_t *inputDims = VERSAT_ConvInfo_inputDims(info);
   int64_t *outputDims = VERSAT_ConvInfo_outputDims(info);
@@ -599,7 +618,7 @@ void *Versat_ConvWithBias(void *inputX, void *inputW, void *inputB,
 
   ArenaMark outerMark = MarkArena(arena);
 
-  ActivateMergedAccelerator(MergeType_Top_Conv);
+  // ActivateMergedAccelerator(MergeType_Top_Conv);
 
   ProfileScope(0, "After merge activate");
 
@@ -645,9 +664,20 @@ void *Versat_ConvWithBias(void *inputX, void *inputW, void *inputB,
 
   // We calculate size based the size of the kernel, the amount of input
   // channels and the value of the outputs.
-  int bytesUsed = Top_Conv_FeaturesWeightsOutputs_Size(
+  int bytesUsed = Final_Top_Conv_FeaturesWeightsOutputs_Size(
       kernelW, kernelH, inputChannels, &outputHSpec, &outputWSpec,
       &outputCSpec);
+
+  if (bytesUsed > 65536) {
+    outputCSpec.value /= 4;
+    outputWSpec.value = 1;
+    outputHSpec.value = 1;
+  }
+
+#if 0
+  versat_printf("%d %d %d %d\n", bytesUsed, outputCSpec.value,
+                outputWSpec.value, outputHSpec.value);
+#endif
 
   ProfileScope(0, "After size calculations");
 
@@ -852,14 +882,17 @@ void *Versat_ConvWithBias(void *inputX, void *inputW, void *inputB,
   ProfileScope(0, "End Of Conv");
 
   return output;
+#endif
 }
 
 void *Versat_MatMul(void *inputA, void *inputB, void *output, int index,
                     MatMulInfo *info) {
+#if ACCEL_MATMUL
+
   ArenaMark outerMark = MarkArena(arena);
 
-  ActivateMergedAccelerator(MergeType_Top_MatMul);
-  volatile Top_MatMulConfig *config = &accelConfig->Top_MatMul;
+  // ActivateMergedAccelerator(MergeType_Top_MatMul);
+  // volatile Top_MatMulConfig *config = &accelConfig->Top_MatMul;
 
   int64_t *inputADims = VERSAT_MatMulInfo_inputADims(info);
   int64_t *inputBDims = VERSAT_MatMulInfo_inputBDims(info);
@@ -953,7 +986,7 @@ void *Versat_MatMul(void *inputA, void *inputB, void *output, int index,
   AddressGen addrO = StartAddressFromDims(dimO, dimsToIterateO);
 
   VersatVarSpec lineSpec = {1, OW, 0};
-  Top_MatMul_Simple_Size(AW, &lineSpec);
+  Final_Top_MatMul_Simple_Size(AW, &lineSpec);
 
   while (Address_IsValid(&addrA) || Address_IsValid(&addrB) ||
          Address_IsValid(&addrO)) {
@@ -997,10 +1030,11 @@ void *Versat_MatMul(void *inputA, void *inputB, void *output, int index,
 
         float *out = &viewOut[y * OW + x + valO];
 
-        Top_MatMul_Simple(lineAStart, lineBStart, AW, trueLines);
-        Top_MatMul_Output(out, trueLines, AW);
+        Final_Top_MatMul_Simple(lineAStart, lineBStart, AW, trueLines);
+        Final_Top_MatMul_Output(out, trueLines, AW);
+        Final_Top_MatMul_Stride(AW);
 
-        config->myAccum.strideMinusOne = AW - 1;
+        // config->myAccum.strideMinusOne = AW - 1;
 
         StartAccelerator();
       }
@@ -1017,26 +1051,27 @@ void *Versat_MatMul(void *inputA, void *inputB, void *output, int index,
   MarkPop(outerMark);
 
   return output;
+#endif
 }
 
 void *Versat_Softmax(void *input, void *output, int index, SoftmaxInfo *info) {
+#if ACCEL_SOFTMAX
   float *view = (float *)input;
   float *out = (float *)output;
 
   ResetAccelerator();
-  ActivateMergedAccelerator(MergeType_Top_Exp);
 
   int64_t *inputDims = VERSAT_SoftmaxInfo_inputDims(info);
 
-  Top_Exp_LoadExp(expTable, EXP_TABLE_SIZE);
-  Top_Exp_LoadFrac(expMantissaTable, EXP_MANTISSA_TABLE_SIZE);
+  Final_Top_Exp_LoadExp(expTable, EXP_TABLE_SIZE);
+  Final_Top_Exp_LoadFrac(expMantissaTable, EXP_MANTISSA_TABLE_SIZE);
 
   int64_t size = CalculateSizeOfDim(inputDims, info->numberInputDims);
 
   VersatVarSpec width = {};
   width.min = 1;
   width.max = MIN(size, 256); // [7]
-  Top_Exp_Simple_Size(&width);
+  Final_Top_Exp_Simple_Size(&width);
   int increment = width.value;
 
   int axis = info->axis;
@@ -1053,7 +1088,7 @@ void *Versat_Softmax(void *input, void *output, int index, SoftmaxInfo *info) {
   for (int i = 0; i < size; i += increment) {
     int transferSize = MIN(size - i, increment);
 
-    Top_Exp_Simple(&view[i], &out[i], transferSize);
+    Final_Top_Exp_Simple(&view[i], &out[i], transferSize);
     RunAccelerator(1);
   }
 
@@ -1094,15 +1129,16 @@ void *Versat_Softmax(void *input, void *output, int index, SoftmaxInfo *info) {
   }
 
   return output;
+#endif
 }
 
 void *Versat_BatchNormalization(void *inputX, void *scale, void *inputB,
                                 void *mean, void *var, void *output, int index,
                                 BatchNormalizationInfo *info) {
-#if 1
+#if ACCEL_BATCHNORM
   ArenaMark outerMark = MarkArena(arena);
 
-  ActivateMergedAccelerator(MergeType_Top_BatchNormalization);
+  // ActivateMergedAccelerator(MergeType_Top_BatchNormalization);
 
   int64_t *inputDims = VERSAT_BatchNormalizationInfo_inputDims(info);
 
@@ -1140,7 +1176,7 @@ void *Versat_BatchNormalization(void *inputX, void *scale, void *inputB,
   VersatVarSpec sizeSpec;
   sizeSpec.min = 1;
   sizeSpec.max = size;
-  int bytesTransferPerRun = Top_BatchNormalization_Simple_Size(&sizeSpec);
+  int bytesTransferPerRun = Final_Top_BatchNormalization_Simple_Size(&sizeSpec);
 
   int transferSize = sizeSpec.value;
 
@@ -1161,7 +1197,7 @@ void *Versat_BatchNormalization(void *inputX, void *scale, void *inputB,
 
     for (int i = 0; i < size; i += transferSize) {
       int trueSize = MIN(size - i, transferSize);
-      Top_BatchNormalization_Simple(x, o, index + i, trueSize, a.i, b.i);
+      Final_Top_BatchNormalization_Simple(x, o, index + i, trueSize, a.i, b.i);
       StartAccelerator();
     }
 
@@ -1195,7 +1231,7 @@ void *Versat_Dropout(void *input, void *out, int index, DropoutInfo *info) {
 }
 
 void *Versat_LRN(void *input, void *out, int index, LRNInfo *info) {
-#if 1
+#if ACCEL_LRN
   ArenaMark outerMark = MarkArena(arena);
 
   int64_t *inputDims = VERSAT_LRNInfo_inputDims(info);
@@ -1235,14 +1271,14 @@ void *Versat_LRN(void *input, void *out, int index, LRNInfo *info) {
     }
   }
 
-  ActivateMergedAccelerator(MergeType_Top_LRN);
+  // ActivateMergedAccelerator(MergeType_Top_LRN);
 
-  Top_LRN_LoadMantissa(logMantissaTable, LOG_MANTISSA_TABLE_SIZE);
-  Top_LRN_LoadExp(expTable, EXP_TABLE_SIZE);
-  Top_LRN_LoadFrac(expMantissaTable, EXP_MANTISSA_TABLE_SIZE);
-  Top_LRN_InitConsts(VERSAT_CONVERT(aDivSize, uint32_t),
-                     VERSAT_CONVERT(b, uint32_t), VERSAT_CONVERT(k, uint32_t),
-                     log2Val);
+  Final_Top_LRN_LoadMantissa(logMantissaTable, LOG_MANTISSA_TABLE_SIZE);
+  Final_Top_LRN_LoadExp(expTable, EXP_TABLE_SIZE);
+  Final_Top_LRN_LoadFrac(expMantissaTable, EXP_MANTISSA_TABLE_SIZE);
+  Final_Top_LRN_InitConsts(VERSAT_CONVERT(aDivSize, uint32_t),
+                           VERSAT_CONVERT(b, uint32_t),
+                           VERSAT_CONVERT(k, uint32_t), log2Val);
 
   int64_t size = CalculateSizeOfDim(inputDims, 4);
   float *buffer = PushArray(arena, size, float);
@@ -1261,8 +1297,8 @@ void *Versat_LRN(void *input, void *out, int index, LRNInfo *info) {
 
     int yx = y * W * C + x * C;
 
-    Top_LRN_Simple(&tempInput[yx], &buffer[index], lowerBound,
-                   upperBound + 1 - lowerBound);
+    Final_Top_LRN_Simple(&tempInput[yx], &buffer[index], lowerBound,
+                         upperBound + 1 - lowerBound);
     StartAccelerator();
   }
 
@@ -1293,11 +1329,11 @@ void *Versat_LRN(void *input, void *out, int index, LRNInfo *info) {
 
 void *Versat_Gemm(void *inA, void *inB, void *inC, void *out, int index,
                   GemmInfo *info) {
-#if 1
+#if ACCEL_GEMM
   ArenaMark outerMark = MarkArena(arena);
 
-  ActivateMergedAccelerator(MergeType_Top_Gemm);
-  volatile Top_GemmConfig *config = &accelConfig->Top_Gemm;
+  // ActivateMergedAccelerator(MergeType_Top_Gemm);
+  // volatile Top_GemmConfig *config = &accelConfig->Top_Gemm;
 
   int64_t *aDims = VERSAT_GemmInfo_aDims(info);
   int64_t *bDims = VERSAT_GemmInfo_bDims(info);
@@ -1377,7 +1413,7 @@ void *Versat_Gemm(void *inA, void *inB, void *inC, void *out, int index,
     properBInput = tempB;
   }
 
-  Top_Gemm_Alpha(NoConvert(info->alpha));
+  Final_Top_Gemm_Alpha(NoConvert(info->alpha));
 
   for (int y = 0; y < OH; y++) {
     float *properAInput = &viewA[y * AW];
@@ -1401,12 +1437,13 @@ void *Versat_Gemm(void *inA, void *inB, void *inC, void *out, int index,
 
       float cVal = viewC[cIndex];
 
-      Top_Gemm_CValue(NoConvert(cVal * info->beta));
+      Final_Top_Gemm_CValue(NoConvert(cVal * info->beta));
 
-      Top_Gemm_Simple(lineAStart, lineBStart, trueAW);
-      Top_Gemm_Output(out, 1, trueAW);
+      Final_Top_Gemm_Simple(lineAStart, lineBStart, trueAW);
+      Final_Top_Gemm_Output(out, 1, trueAW);
+      Final_Top_Gemm_Stride(trueAW);
 
-      config->myAccum.strideMinusOne = trueAW - 1;
+      // config->myAccum.strideMinusOne = trueAW - 1;
 
       StartAccelerator();
 

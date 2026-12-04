@@ -1186,22 +1186,23 @@ void *GetSourcePointer(InferenceState *state, DataSource source) {
 void DataSource_Print(DataSource source) {
   switch (source.type) {
   case SourceType_OUTPUT_MEM: {
-    versat_printf("Output_Mem: %d", source.memOffset);
+    versat_printf("Output_Mem: %d (%d)", source.memOffset);
   } break;
   case SourceType_TEMP_MEM: {
-    versat_printf("Temp_Mem: %d", source.memOffset);
+    versat_printf("Temp_Mem: %d (%d)", source.memOffset, source.totalSize);
   } break;
   case SourceType_INPUT: {
-    versat_printf("Input index: %d", source.inputIndex);
+    versat_printf("Input index: %d (%d)", source.inputIndex, source.totalSize);
   } break;
   case SourceType_MODEL_MEM: {
-    versat_printf("Model_Mem: %d", source.memOffset);
+    versat_printf("Model_Mem: %d (%d)", source.memOffset, source.totalSize);
   } break;
   case SourceType_CORRECT_MEM: {
-    versat_printf("Correct_Mem: %d", source.memOffset);
+    versat_printf("Correct_Mem: %d (%d)", source.memOffset, source.totalSize);
   } break;
   default: {
-    versat_printf("Unknown data source type: %d", source.type);
+    versat_printf("Unknown data source type: %d (%d)", source.type,
+                  source.totalSize);
   } break;
   }
   versat_printf("\n");
@@ -1303,24 +1304,36 @@ void PrintTimeDiff(uint64_t start) {
   versat_printf("\n\n");
 }
 
+void PrintTensors(Operation *op, float *input0, float *input1, float *input2,
+                  float *input3, float *input4, float *correctOutput) {
+  versat_printf("Correct: %d %d\n", op->correctOutput.type,
+                op->correctOutput.memOffset);
+  for (int i = 0; i < op->nInputs; i++) {
+    DataSource src = op->inputs[i];
+
+    DataSource_Print(src);
+    float *in = 0;
+    if (i == 0)
+      in = input0;
+    if (i == 1)
+      in = input1;
+    if (i == 2)
+      in = input2;
+    if (i == 3)
+      in = input3;
+
+    uint32_t totalSize = src.totalSize;
+
+    for (uint32_t i = 0; i < totalSize; i++) {
+      versat_printf("%f\n", in[i]);
+    }
+  }
+}
+
 InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
                                      void *temporaryMemory, void **inputs,
                                      void *modelMemory, void *correctInput) {
-  Operation *ptr = CompiledModel_Operations(model);
-
   uint64_t start = 0;
-
-#if 0
-  versat_printf("Onnx2c\n");
-
-  versat_timeReset();
-  start = versat_time();
-
-  float **asFloat = (float **)inputs;
-  entry(asFloat[0], (float *)outputMemory);
-
-  PrintTimeDiff(start);
-#endif
 
   InferenceState stateInst = {.outputMem = outputMemory,
                               .tempMem = temporaryMemory,
@@ -1340,16 +1353,32 @@ InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
 
   InferenceState *state = &stateInst;
 
-  Top_Conv_NumberUnits_Struct res = Top_Conv_NumberUnits();
-  versat_printf("Add       parameters: %d\n", Top_Add_NumberUnits().val);
-  versat_printf("Conv grid parameters: %d %d\n", res.gridX, res.gridY);
-
-  versat_printf("VersatSoft\n");
-  versat_timeReset();
-  start = versat_time();
+  Operation *ptr = CompiledModel_Operations(model);
+#if 0
   for (uint32_t i = 0; i < model->nOperations;
        i++, ptr = VERSAT_OFFSET_PTR(ptr, ptr->operatorSize)) {
     bool useSoftware = ptr->useSoftware;
+
+    versat_printf("%d : %s\n", i, useSoftware ? "SOFT" : "VERSAT");
+  }
+#endif
+
+#if 1
+  Final_NumberUnits_Struct res = Final_NumberUnits();
+  versat_printf("Add       parameters: %d\n", res.addNumberUnits);
+  versat_printf("Conv grid parameters: %d %d\n", res.convNumberUnitsX,
+                res.convNumberUnitsY);
+#endif
+
+  versat_timeReset();
+  start = versat_time();
+
+  ptr = CompiledModel_Operations(model);
+  for (uint32_t i = 0; i < model->nOperations;
+       i++, ptr = VERSAT_OFFSET_PTR(ptr, ptr->operatorSize)) {
+    bool useSoftware = ptr->useSoftware;
+
+    useSoftware = 0;
 
     void *info = Operation_GetOperationInfo(ptr);
     void *out = NULL;
@@ -1392,7 +1421,10 @@ InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
       input4 = GetSourcePointer(state, ptr->inputs[4]);
     }
 
+    // PrintTensors(ptr,input0,input1,input2,input3,input4,correctOutput);
+
     void *output = GetSourcePointer(state, ptr->output);
+
 #if PRINT_HELP
     versat_printf("OutputPos\n");
     DataSource_Print(ptr->output);
@@ -1400,7 +1432,7 @@ InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
     versat_printf("%d\n", ptr->outputSize);
 #endif
 
-#if 1
+#if 0
     // For testing purposes we initialize with a very likely bad value
     // To make sure that the operator is not skipping any computation
     float *asFloat = (float *)output;
@@ -1426,7 +1458,6 @@ InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
       if (useSoftware) {
         out = Software_Relu(input0, output, i, info);
       } else {
-        // out = Software_Relu(input0, output, i, info);
         out = Versat_Relu(input0, output, i, info);
       }
     } break;
@@ -1531,7 +1562,7 @@ InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
     }
 #endif
 
-#if 0
+#if 1
     // Run profile
     // ================================================================
     versat_printf("L:%d\n", i);

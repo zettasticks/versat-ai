@@ -7,17 +7,25 @@ every place that needs it. We can also try to figure out if we can find a simple
 
 [5] Is there a need for InstantiatedAttribute? It only contains 2 members and it appears we do not use the first one ever.
 
-[6] Need to take a look at the Group variable for Convolutions. Generated test was probably not properly testing this value since we 
+[6] Need to take a look at the Group variable for Convolutions. Generated test was probably not properly testing this value
 
 [7] Softmax memory size seems bugged for some reason. It does not cause problems for itself but causes other tests to fail after running a big example. 
 
 [8] Generating defines to access the emitted data is error prone. Consider replacing it with an inline function approach, maybe.
 
+[9] Verilator compilation keeps taking a while because of:
+
+"VVersat_verilator_wrapper__Trace__0.cpp:22:6: note: variable tracking size limit exceeded with ‘-fvar-tracking-assignments’, retrying without
+   22 | void VVersat_verilator_wrapper___024root__trace_chg_0_sub_0(VVersat_verilator_wrapper___024root* vlSelf, VerilatedVcd::Buffer* bufp) {
+      |      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
+
+need to disable verilator debug mode and only enabled when actually debugging stuff. 
+
 /*
 
 Major graph optimizations:
 
-2) Having to perform the conversion between NCHW and NHWC as a preprocessing layer is also problematic. It would be better if we could preserve NHWC data layout as much as   possible
+2) Having to perform the conversion between NCHW and NHWC as a preprocessing layer is also problematic. It would be better if we could preserve NHWC data layout as much as possible
 
 3) Operations like Relu and FixPad could work directly on the input memory instead of realocation
 stuff and moving it. For FixPad this would also avoid a large amount of extra copy.

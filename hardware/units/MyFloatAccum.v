@@ -20,16 +20,16 @@ module MyFloatAccum #(
 
    (* versat_latency = 4 *) output reg [31:0] out0,
 
-   input [DELAY_W-1:0] delay0
+   input [DELAY_W-1:0] delay_in0
 );
 
    reg [31:0] delay;
-   wire [31:0] delay0_int, stride_int;
+   wire [31:0] delay_in0_int, stride_int;
    generate
-      if (DELAY_W < 32) begin : gen_pad_delay0
-         assign delay0_int = {{(32 - DELAY_W) {1'b0}}, delay0};
-      end else begin : gen_delay0
-         assign delay0_int = delay0;
+      if (DELAY_W < 32) begin : gen_pad_delay_in0
+         assign delay_in0_int = {{(32 - DELAY_W) {1'b0}}, delay_in0};
+      end else begin : gen_delay_in0
+         assign delay_in0_int = delay_in0;
       end
       if (STRIDE_W < 32) begin : gen_pad_stride
          assign stride_int = {{(32 - STRIDE_W) {1'b0}}, strideMinusOne};
@@ -42,7 +42,7 @@ module MyFloatAccum #(
       if (rst) begin
          delay <= 0;
       end else if (run) begin
-         delay <= delay0_int;
+         delay <= delay_in0_int;
       end else if (|delay) begin
          delay <= delay - 1;
       end else begin

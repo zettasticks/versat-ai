@@ -1852,7 +1852,11 @@ def GenerateLite(outputPath):
 def GenerateTest(outputPath):
     config = GenerateTestConfig()
 
-    config.testAdd = 1
+    # The problem might be in the handling of the group operation.
+    #
+    CreateConvolution([1, 1, 64, 64], 1, [2, 2], [2, 2], [1, 1], 1, True)
+
+    config.testAdd = 0
     config.testRelu = 0
     config.testReshape = 0
     config.testTranspose = 0
@@ -1866,8 +1870,8 @@ def GenerateTest(outputPath):
     config.testLRN = 0
     config.testPad = 0
 
-    config.testConv = 1
-    config.generateOneOfEach = 1
+    config.testConv = 0
+    config.generateOneOfEach = 0
     config.generativeTests = 0
     config.testBig = 0
 

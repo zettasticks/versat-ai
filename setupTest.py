@@ -201,23 +201,9 @@ if __name__ == "__main__":
     os.makedirs("resources", exist_ok=True)
 
     boolStr = "true" if createVCD else "false"
-    if False:
-        with open("./resources/testInfo.h", "w") as f:
-            f.write(
-                "\n".join([f'#include "{x.name}_modelInfo.h"' for x in test.subTest])
-            )
-            f.write("\n\n")
-
-            f.write(f'#define TEST_NAME "{properName}"\n')
-            f.write(f"#define CREATE_VCD {boolStr}\n\n")
-
-            f.write(f"static TestModelInfo* testModels[] = " + "{\n")
-            f.write(",\n".join([f"  &{x.name}_ModelInfo" for x in test.subTest]))
-            f.write("\n};\n")
-    else:
-        with open("./resources/VERSAT_TEST_METADATA.txt", "w") as f:
-            for subTest in test.subTest:
-                f.write(subTest.name + "\n")
+    with open("./resources/VERSAT_TEST_METADATA.txt", "w") as f:
+        for subTest in test.subTest:
+            f.write(subTest.name + "\n")
 
     if test.type == TestType.FIXED_LIST:
         for subTest in test.subTest:

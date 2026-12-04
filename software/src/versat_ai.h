@@ -151,6 +151,7 @@ typedef struct {
     uint32_t memOffset;
     uint32_t inputIndex;
   };
+  uint32_t totalSize;
 } DataSource;
 
 void DataSource_Print(DataSource source);

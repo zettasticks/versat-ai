@@ -37,15 +37,15 @@ EXTRA_ARGS +=--debug_level $(DEBUG)
 endif
 
 # Setup rules ===========================================
+make-python-env: $(PYTHON_ENV)
 $(PYTHON_ENV):
 	./scripts/makePythonEnv.sh
-
-make-python-env: $(PYTHON_ENV)
 
 $(VERSAT_ACCEL): versatSpec.txt
 	@rm -f $(VERSAT_SUBMODULE)/iob_versat.py
 	nix-shell --run "python3 ./scripts/versatGenerate.py -AAddCount=$(VERSAT_ADD_COUNT) -AConvGridX=$(VERSAT_CONV_GRID_X) -AConvGridY=$(VERSAT_CONV_GRID_Y) AXI_DATA_W=$(VERSAT_AXI_DATA_W)"
 
+# Creates resource files that contain the test 
 generate-test: $(PYTHON_ENV)
 	bash -c "source $(PYTHON_ENV)/bin/activate ; python3 ./setupTest.py $(TEST)"
 
@@ -68,7 +68,7 @@ nix-setup-only: $(VERSAT_ACCEL)
 	-cp ./scripts/board_client.py ../versat_ai_V$(VERSION)/tester/scripts
 	-cp ../versat_ai_V$(VERSION)/software/src/versat_ai_conf.h ../versat_ai_V$(VERSION)/tester/software/src
 
-test-setup: $(VERSAT_ACCEL) generate-test
+test-setup: generate-test
 	$(MAKE) nix-setup-only
 
 .PHONY: make-python-env generate-test test-setup
@@ -117,7 +117,7 @@ fast-pc-no-generate:
 	cp -r submodules/iob_versat/software ../versat_ai_V$(VERSION)/
 	make -C ../versat_ai_V$(VERSION)/ pc-emul-run
 
-fast-pc-soft: fast-versat
+fast-pc-soft:
 	cp -r ./resources ../versat_ai_V$(VERSION)/
 	cp -r software ../versat_ai_V$(VERSION)/
 	cp -r submodules/iob_versat/software ../versat_ai_V$(VERSION)/
@@ -150,7 +150,6 @@ fast-only-sim-run:
 fast-fpga:
 	cp -r resources ../versat_ai_V$(VERSION)/
 	cp -r software ../versat_ai_V$(VERSION)/
-	cp -r submodules/iob_versat/software ../versat_ai_V$(VERSION)/	
 	make -C ../$(CORE)_V$(VERSION)/ fpga-sw-build BOARD=$(BOARD)
 	make -C ../$(CORE)_V$(VERSION)/ fpga-run BOARD=$(BOARD)
 

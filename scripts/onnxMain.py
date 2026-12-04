@@ -828,11 +828,12 @@ def GenerateDebug(
             print(i, c.opName, c.inputDimensions)
         print("\n\n")
 
-    for x in cModel.operations:
-        print()
-        print()
-        print()
-        pprint(x)
+    if 1:
+        for x in cModel.operations:
+            print()
+            print()
+            print()
+            pprint(x)
 
     allOutputNodes = cModel.GetAllModelOutputNodes()
     originalCorrectData = None
@@ -1330,8 +1331,6 @@ def GenerateDebug(
         if terminateEarly:
             break
 
-    print("After optimize")
-
     for op in cModel.operations:
         # Programmer error if NIL node ever reaches this point
         assert op.opName != "NIL"
@@ -1363,7 +1362,7 @@ def GenerateDebug(
     # with open("AfterOpt.dot", "w") as f:
     #    f.write(GenerateDotFile(cModel))
 
-    # Test final output to make sure that optimizations did not broke anything.
+    # Test final output to make sure that optimizations did not break anything.
     if False:
         allOutputNodes = cModel.GetAllModelOutputNodes()
         for node in allOutputNodes:
@@ -1375,7 +1374,6 @@ def GenerateDebug(
             )
 
     # Remove layers if the user commands. Mostly to help test individual operations
-
     if focusLayerRange:
         focusStart = focusLayerRange[0]
         focusEnd = focusLayerRange[1]
@@ -1392,7 +1390,7 @@ def GenerateDebug(
 
     ReorganizeGraph(cModel)
 
-    if True:
+    if False:
         for i, c in enumerate(cModel.operations):
             PrintSimpleNodeInfo(i, c)
 
@@ -1412,27 +1410,26 @@ def GenerateDebug(
 
     cModel.nextInitializerIndex = realInitializerIndex
 
+    print("\n\n\nAfter removing layers\n\n\n")
+    if 1:
+        for x in cModel.operations:
+            print()
+            pprint(x)
+
     # At this point graph is compressed. Node indexes match array
     # index and any superfluous data has been removed
-
     CalculateMemoryAllocations(cModel)
 
-    # PrintOperationData(cmodel,cModel.operations[19])
-
     # Pack inputs
-    allInputData = [None] * len(cModel.modelInputs)
+    allInputData = []
     for op in cModel.operations:
-        for inp in op.inputs:
+        for i, inp in enumerate(op.inputs):
             if inp.sourceType == DataSourceType.MODEL_INPUT:
-                assert allInputData[inp.index] is None
+                index = len(allInputData)
+                allInputData.append(inp.data)
+                op.inputs[i].index = index
 
-                allInputData[inp.index] = inp.data
-
-    compactInputData = []
-    for data in allInputData:
-        if data is not None:
-            compactInputData.append(data)
-    packedInputs = PackMultipleArrays(compactInputData)
+    packedInputs = PackMultipleArrays(allInputData)
 
     # Pack initializers
     allInitializers = []
@@ -1464,7 +1461,7 @@ def GenerateDebug(
 
     # All nodes get their data from the valid data array
     # Basically any error in any node does not propagate to other nodes (only for validation purposes)
-    useValidDataAsInput = False
+    useValidDataAsInput = True
     debugging = True
     if not debugging:
         useValidDataAsInput = False
@@ -1476,9 +1473,11 @@ def GenerateDebug(
     inputOffsets = [0]
     inputSizes = [0]
 
-    if len(cModel.modelInputs) > 0:
-        inputSizes = [TensorSize(x.shape) for x in cModel.modelInputs]
+    if len(allInputData) > 0:
+        inputSizes = [TensorSize(x.shape) for x in allInputData]
         inputOffsets, totalInputSize = CalculateOffsetFromSize(inputSizes)
+
+    print(inputOffsets, totalInputSize)
 
     # Generate the structures of the operators.
     # Easier to do this automatically in order to ensure that data matches
@@ -1605,10 +1604,11 @@ def GenerateDebug(
     packer.U32(correctDataSize)
     packer.U32(totalInputSize)
 
-    packer.U32(len(cModel.modelInputs))
+    # TODO: We use allInputData since the cModel.modelInputs is not correctly sync with the rest of the changes.
+    packer.U32(len(allInputData))
     packer.U32(len(cModel.operations))
 
-    if len(cModel.modelInputs) > 0:
+    if len(allInputData) > 0:
         # NOTE: We are not using input sizes so I think we might just skip this
         #       Only input offsets are actually needed.
         # for size in inputSizes:
@@ -1629,9 +1629,9 @@ def GenerateDebug(
         opInfo.F32(spec.floatPrecision)
 
         if op.outputMemoryAddress.memType == MemoryType.TEMP:
-            opInfo.DataSource(1, op.outputMemoryAddress.offset)
+            opInfo.DataSource(1, op.outputMemoryAddress.offset, 0)
         else:
-            opInfo.DataSource(0, op.outputMemoryAddress.offset)
+            opInfo.DataSource(0, op.outputMemoryAddress.offset, 0)
 
         outputSize = 0
         for x in op.outputDimensions:
@@ -1639,7 +1639,9 @@ def GenerateDebug(
 
         if op.correctOutputData is not None:
             opInfo.U32(outputSize)
-            opInfo.DataSource(4, packedCorrectData.offsets[op.nodeIndex])
+            opInfo.DataSource(
+                4, packedCorrectData.offsets[op.nodeIndex], outputSize * 4
+            )  # Size of float
         else:
             opInfo.U32(0)
             opInfo.U32(0)
@@ -1650,12 +1652,17 @@ def GenerateDebug(
         for inp in op.inputs:
             found = False
 
+            inpSize = 0
+            if inp.tensorDims:
+                inpSize = reduce(lambda x, y: x * y, inp.tensorDims)
+            inpByteSize = inpSize * 4  # Size of float
+
             if not found and inp.sourceType == DataSourceType.INITIALIZER:
                 found = True
-                opInfo.DataSource(3, packedInitializers.offsets[inp.index])
+                opInfo.DataSource(3, packedInitializers.offsets[inp.index], inpByteSize)
             if not found and inp.sourceType == DataSourceType.MODEL_INPUT:
                 found = True
-                opInfo.DataSource(2, inp.index)
+                opInfo.DataSource(2, inp.index, inpByteSize)
 
             outputOp = None
             if not found:
@@ -1667,13 +1674,19 @@ def GenerateDebug(
             if not found and useValidDataAsInput:
                 if outputOp.correctOutputData is not None:
                     found = True
-                    opInfo.DataSource(4, packedCorrectData.offsets[inp.index])
+                    opInfo.DataSource(
+                        4, packedCorrectData.offsets[inp.index], inpByteSize
+                    )
             if not found:
                 found = True
                 if outputOp.outputMemoryAddress.memType == MemoryType.TEMP:
-                    opInfo.DataSource(1, outputOp.outputMemoryAddress.offset)
+                    opInfo.DataSource(
+                        1, outputOp.outputMemoryAddress.offset, inpByteSize
+                    )
                 else:
-                    opInfo.DataSource(0, outputOp.outputMemoryAddress.offset)
+                    opInfo.DataSource(
+                        0, outputOp.outputMemoryAddress.offset, inpByteSize
+                    )
 
         # Emit operation info
         EmitParameterList(opInfo, op)

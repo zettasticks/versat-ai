@@ -78,7 +78,7 @@ if __name__ == "__main__":
     try:
         output = RunVersat(
             "./versatSpec.txt",
-            "Test",
+            "Final",
             None,
             "./submodules/iob_versat",
             axi_data_w,

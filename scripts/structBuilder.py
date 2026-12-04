@@ -77,9 +77,10 @@ class StructBuilder:
         for x in arr:
             self.I64(x)
 
-    def DataSource(self, sourceType, val):
+    def DataSource(self, sourceType, val, totalSize):
         self.U32(sourceType)
         self.U32(val)
+        self.U32(totalSize)
 
     def Append(self, val):
         self.content += val

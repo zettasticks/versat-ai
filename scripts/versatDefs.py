@@ -314,6 +314,7 @@ def IsSourceNode(inp: DataSource, nodeIndexToCheck: int):
 @dataclass
 class Model:
     # TODO: This might need to go. During graph operations we might change stuff and eventually have to
+    # TODO: The way we handle inputs is very hacky currently. Need to do a revision on this if we end up adding more logic.
     modelInputs: list[InputData] = field(default_factory=list)
 
     operations: list[Operation] = field(default_factory=list)

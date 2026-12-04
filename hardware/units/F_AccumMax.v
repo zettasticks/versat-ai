@@ -20,7 +20,7 @@ module F_AccumMax #(
 
    (* versat_latency = 1 *) output [DATA_W-1:0] out0,
 
-   input [DELAY_W-1:0] delay0
+   input [DELAY_W-1:0] delay_in0
 );
 
 reg [DELAY_W-1:0] delay;
@@ -29,7 +29,7 @@ always @(posedge clk, posedge rst) begin
    if (rst) begin
       delay <= 0;
    end else if (run) begin
-      delay <= delay0;
+      delay <= delay_in0;
    end else if (|delay) begin
       delay <= delay - 1;
    end else begin

@@ -17,6 +17,8 @@
 #include "versat_ai_mmap.h"
 #include <string.h>
 
+#include "versat_conf.h"
+
 #if PC
 #include <stdio.h>
 #include <unistd.h> // for sleep()
@@ -244,11 +246,19 @@ int main() {
     File metamodel = GetFile(pathBuffer);
     CompiledModel *compiledModel = (CompiledModel *)metamodel.data;
 
-    printf("Output: %d\n", compiledModel->outputSize);
-    printf("Temp: %d\n", compiledModel->tempSize);
-    printf("Model: %d\n", compiledModel->modelSize);
-    printf("Correct: %d\n", compiledModel->correctSize);
-    printf("Input: %d\n", compiledModel->totalInputSize);
+#if TEST_SOURCE_EMBEDDED
+    compiledModel = (CompiledModel *)_binary_metamodel_bin_start;
+#endif
+
+    for (int i = 0; i < 100; i++) {
+      printf("A: %x\n", ((char *)compiledModel)[i]);
+    }
+
+    printf("Output  Size: %d\n", compiledModel->outputSize);
+    printf("Temp    Size: %d\n", compiledModel->tempSize);
+    printf("Model   Size: %d\n", compiledModel->modelSize);
+    printf("Correct Size: %d\n", compiledModel->correctSize);
+    printf("Input   Size: %d\n", compiledModel->totalInputSize);
 
     char *workBuffer = (char *)malloc(400 * 1024 * 1024);
 
@@ -267,23 +277,40 @@ int main() {
     printf("Correct: %p\n", correct);
     printf("Input: %p\n", inputs);
 
-    void **inputsVector = (void **)(inputs + compiledModel->totalInputSize);
+#if TEST_SOURCE_EMBEDDED
+    correct = _binary_correctOutputs_bin_start;
+    inputs = _binary_inputs_bin_start;
+    model = _binary_model_bin_start;
+#endif
+
+#if TEST_SOURCE_TRANSFER
+    FastReceiveFile(pathBuffer, "correctOutputs.bin", correct,
+                    compiledModel->correctSize);
+    FastReceiveFile(pathBuffer, "model.bin", model, compiledModel->modelSize);
+    FastReceiveFile(pathBuffer, "inputs.bin", inputs,
+                    compiledModel->totalInputSize);
+#endif
+
+    void **inputsVector = (void **)malloc(1024);
+    // void **inputsVector = (void **)(inputs + compiledModel->totalInputSize);
     uint32_t *inputOffsets = CompiledModel_InputOffsets(compiledModel);
     for (int i = 0; i < compiledModel->inputCount; i++) {
       inputsVector[i] = VERSAT_OFFSET_PTR(inputs, inputOffsets[i]);
     }
 
     printf("Inputs Vector: %p\n", inputsVector);
-    printf("Inputs Vector val: %p %p\n", inputsVector[0], inputsVector[1]);
+    for (int i = 0; i < compiledModel->inputCount; i++) {
+      printf("%d ", inputOffsets[i]);
+    }
     printf("\n\n");
 
     sprintf(pathBuffer, "%.*s", size, lineStart);
 
-    FastReceiveFile(pathBuffer, "correctOutputs.bin", correct,
-                    compiledModel->correctSize);
-    FastReceiveFile(pathBuffer, "model.bin", model, compiledModel->modelSize);
-    FastReceiveFile(pathBuffer, "inputs.bin", inputs,
-                    compiledModel->totalInputSize);
+#if 0
+    for (int i = 0; i < 100; i++) {
+      printf("%d\n", correct[i]);
+    }
+#endif
 
     RunCompiledInference(compiledModel, output, temp, inputsVector, model,
                          correct);
