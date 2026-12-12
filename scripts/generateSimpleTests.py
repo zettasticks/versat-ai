@@ -1853,11 +1853,11 @@ def GenerateTest(outputPath):
     config = GenerateTestConfig()
 
     # The problem might be in the handling of the group operation.
-    #
-    CreateConvolution([1, 1, 64, 64], 1, [2, 2], [2, 2], [1, 1], 1, True)
+    # CreateConvolution([1, 1, 2, 2], 1, [2, 2], [2, 2], [1, 1], 1, False)
+    CreateUnaryOpTest("Relu", [2, 4])  # 2 * 4 = 8 elements (floats) == 32 bytes
 
     config.testAdd = 0
-    config.testRelu = 0
+    config.testRelu = 1
     config.testReshape = 0
     config.testTranspose = 0
     config.testMaxPool = 0

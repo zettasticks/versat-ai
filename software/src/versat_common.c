@@ -1353,16 +1353,6 @@ InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
 
   InferenceState *state = &stateInst;
 
-  Operation *ptr = CompiledModel_Operations(model);
-#if 0
-  for (uint32_t i = 0; i < model->nOperations;
-       i++, ptr = VERSAT_OFFSET_PTR(ptr, ptr->operatorSize)) {
-    bool useSoftware = ptr->useSoftware;
-
-    versat_printf("%d : %s\n", i, useSoftware ? "SOFT" : "VERSAT");
-  }
-#endif
-
 #if 1
   Final_NumberUnits_Struct res = Final_NumberUnits();
   versat_printf("Add       parameters: %d\n", res.addNumberUnits);
@@ -1373,7 +1363,7 @@ InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
   versat_timeReset();
   start = versat_time();
 
-  ptr = CompiledModel_Operations(model);
+  Operation *ptr = CompiledModel_Operations(model);
   for (uint32_t i = 0; i < model->nOperations;
        i++, ptr = VERSAT_OFFSET_PTR(ptr, ptr->operatorSize)) {
     bool useSoftware = ptr->useSoftware;
@@ -1421,8 +1411,6 @@ InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
       input4 = GetSourcePointer(state, ptr->inputs[4]);
     }
 
-    // PrintTensors(ptr,input0,input1,input2,input3,input4,correctOutput);
-
     void *output = GetSourcePointer(state, ptr->output);
 
 #if PRINT_HELP
@@ -1432,6 +1420,8 @@ InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
     versat_printf("%d\n", ptr->outputSize);
 #endif
 
+    // TODO: We need an additional flag that says if we support
+    //
 #if 0
     // For testing purposes we initialize with a very likely bad value
     // To make sure that the operator is not skipping any computation
@@ -1548,7 +1538,7 @@ InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
     } break;
     }
 
-#if 0
+#if TEST_CHECK_RESULT
     for (int i = 0; i < model->correctSize; i++) {
       if (savedCorrectMem[i] != correctInputAsChar[i]) {
         versat_printf("Correct input change!!!!!\n");
@@ -1562,7 +1552,7 @@ InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
     }
 #endif
 
-#if 1
+#if TEST_PROFILE
     // Run profile
     // ================================================================
     versat_printf("L:%d\n", i);
@@ -1615,7 +1605,7 @@ InferenceOutput RunCompiledInference(CompiledModel *model, void *outputMemory,
     }
 #endif
 
-#if 1
+#if TEST_CHECK_RESULT
     // Check result of layer
     // ======================================================
     if (ptr->outputSize > 0) {

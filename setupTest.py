@@ -150,6 +150,8 @@ def SetupTest(test, subTest):
     else:
         assert test.type != TestType.FIXED_LIST
 
+
+"""
     GenerateDebug(
         test.path,
         "model.onnx",
@@ -159,6 +161,7 @@ def SetupTest(test, subTest):
         subTest.config.focusLayerRange,
         subTest.config.mode == TestMode.SOFTWARE,
     )
+"""
 
 
 if __name__ == "__main__":

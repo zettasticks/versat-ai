@@ -8,10 +8,22 @@ import time
 
 
 def RunVersat(
-    versat_spec, versat_top, versat_extra, build_dir, axi_data_w, debug_path, extra
+    versat_spec,
+    versat_top,
+    versat_extra,
+    build_dir,
+    axi_data_w,
+    debug_path,
+    extra,
+    useDevVersat,
 ):
+    versatExeName = "versat"
+    if useDevVersat:
+        print("Using dev versat")
+        versatExeName = os.path.join(os.path.expandvars("$VERSAT_DEV_PATH"), "versat")
+
     versat_args = [
-        "versat",
+        versatExeName,
         os.path.realpath(versat_spec),
         f"-b{axi_data_w}",
         "--profile",
@@ -65,15 +77,21 @@ if __name__ == "__main__":
 
     extra = sys.argv[1:]
 
+    useDevVersat = False
     axi_data_w = 32
-    toRemove = -1
+    toRemove = []
     for i, ex in enumerate(extra):
         if "AXI_DATA_W=" in ex:
-            axi_data_w = int(ex[11:])
-            toRemove = i
+            axi_data_w = int(ex[len("AXI_DATA_W=") :])
+            toRemove = [i] + toRemove
+        if "USE_DEV_VERSAT=" in ex:
+            value = int(ex[len("USE_DEV_VERSAT=") :])
+            if value == 1:
+                useDevVersat = True
+            toRemove = [i] + toRemove
 
-    if toRemove != -1:
-        del extra[toRemove]
+    for index in toRemove:
+        del extra[index]
 
     try:
         output = RunVersat(
@@ -84,6 +102,7 @@ if __name__ == "__main__":
             axi_data_w,
             None,
             extra,
+            useDevVersat,
         )
     except Exception as e:
         print("Failed to generate Versat:")

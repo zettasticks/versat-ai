@@ -180,6 +180,12 @@ static bool IsAlpha(char ch) {
   return res;
 }
 
+// nocheckin
+InferenceOutput Generated_SoftwareRunInference(void *outputMemory,
+                                               void *temporaryMemory,
+                                               void **inputs, void *modelMemory,
+                                               void *correctInput);
+
 int main() {
   char pass_string[] = "Test passed!";
   char fail_string[] = "Test failed!";
@@ -202,7 +208,7 @@ int main() {
   SetVersatDebugPrintfFunction(printf);
   versat_init(VERSAT0_BASE);
 
-  ConfigCreateVCD(false);
+  ConfigCreateVCD(true);
 
   Versat_SetTimeReset(timer_reset);
   Versat_SetTimeMeasurementFunction(timer_get_count);
@@ -250,9 +256,11 @@ int main() {
     compiledModel = (CompiledModel *)_binary_metamodel_bin_start;
 #endif
 
+#if 0
     for (int i = 0; i < 100; i++) {
       printf("A: %x\n", ((char *)compiledModel)[i]);
     }
+#endif
 
     printf("Output  Size: %d\n", compiledModel->outputSize);
     printf("Temp    Size: %d\n", compiledModel->tempSize);
@@ -292,7 +300,6 @@ int main() {
 #endif
 
     void **inputsVector = (void **)malloc(1024);
-    // void **inputsVector = (void **)(inputs + compiledModel->totalInputSize);
     uint32_t *inputOffsets = CompiledModel_InputOffsets(compiledModel);
     for (int i = 0; i < compiledModel->inputCount; i++) {
       inputsVector[i] = VERSAT_OFFSET_PTR(inputs, inputOffsets[i]);
@@ -312,8 +319,17 @@ int main() {
     }
 #endif
 
+#if TEST_SOURCE_EMBEDDED
+    printf("Gonna run embedded inference\n");
+    InferenceOutput res = Generated_SoftwareRunInference(
+        output, temp, inputsVector, model, correct);
+    printf("Finished embedded inference\n");
+#endif
+
+#if TEST_SOURCE_TRANSFER
     RunCompiledInference(compiledModel, output, temp, inputsVector, model,
                          correct);
+#endif
   }
 
 #if PC

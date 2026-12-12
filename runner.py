@@ -20,6 +20,7 @@ class TestType(Enum):
     PC_EMUL = auto()
     SIM_RUN = auto()
     FPGA_RUN = auto()
+    ONLY_GEN = auto()
 
 
 class TestTransferMethod(Enum):
@@ -64,8 +65,14 @@ def GetHash(path):
 # Command running
 #
 
+anyNonZeroReturn = False
+firstErrorCommand = ""
 
-def RunCommand(command):
+
+def RunCommand(command, canFail=False):
+    global anyNonZeroReturn, firstErrorCommand
+    if anyNonZeroReturn:
+        return
 
     print(command)
 
@@ -80,6 +87,12 @@ def RunCommand(command):
         sys.exit(-1)
 
     returnCode = result.returncode
+
+    if returnCode != 0 and not canFail:
+        if anyNonZeroReturn == False:
+            firstErrorCommand = command
+        anyNonZeroReturn = True
+
     return returnCode
 
 
@@ -112,14 +125,18 @@ if __name__ == "__main__":
         prog="Runner",
         description="Runs the entire flow. Select from the list of commands",
     )
-    allCommands = ["test", "pc-emul", "sim-run"]
+    allCommands = ["only-gen", "only-soft", "pc-emul", "sim-run"]
     parser.add_argument("command", choices=allCommands)
     parser.add_argument("--VCD", nargs="?", const="1")
-    parser.add_argument("--VCD", nargs="?", const="1")
+    parser.add_argument("--CheckResult", nargs="?", const="1")
+    parser.add_argument("--Profile", nargs="?", const="0")
+    parser.add_argument("--FixedSoft", nargs="?", const="0")
+    parser.add_argument("--DevVersat", nargs="?", const="0")
+    parser.add_argument("--SkipOnnx", nargs="?", const="0")
     parser.add_argument(
         "--TestSource", choices=["TRANSFER", "EMBED"], nargs="?", const="TRANSFER"
     )
-    parser.add_argument("testName")
+    parser.add_argument("TestName")
     arguments = parser.parse_args()
 
     print(arguments)
@@ -127,28 +144,90 @@ if __name__ == "__main__":
     previousRun = GetExistingRunInfo()
     specHash = GetHash(SPEC_NAME)
 
-    # Unpack test properties
+    #
+    # Unpack arguments
+    #
     vcd = arguments.VCD == "1"
 
+    generateVersat = False
+    generateSoftware = False
+    testSource = None
+    checkResult = None
+    testProfile = None
+    fixedSoft = None
     testType = None
+    devVersat = False
+    skipOnnx = False
+
     if arguments.command == "pc-emul":
         testType = TestType.PC_EMUL
     if arguments.command == "sim-run":
         testType = TestType.SIM_RUN
+    if arguments.command == "only-gen":
+        testType = TestType.ONLY_GEN
+        generateVersat = True
+    if arguments.command == "only-soft":
+        testType = TestType.ONLY_GEN
+        generateSoftware = True
 
-    testSource = None
     if arguments.TestSource == "TRANSFER":
         testSource = TestTransferMethod.TRANSFER
     if arguments.TestSource == "EMBED":
         testSource = TestTransferMethod.EMBED_SOURCE_FILE
 
-    
+    if arguments.CheckResult == "0":
+        checkResult = False
+    if arguments.CheckResult == "1":
+        checkResult = True
+
+    if arguments.Profile == "0":
+        testProfile = False
+    if arguments.Profile == "1":
+        testProfile = True
+
+    if arguments.FixedSoft == "0":
+        fixedSoft = False
+    if arguments.FixedSoft == "1":
+        fixedSoft = True
+
+    if arguments.DevVersat == "1":
+        devVersat = True
+
+    if arguments.SkipOnnx == "1":
+        skipOnnx = True
 
     if not testType:
         print("Error, no test type defined")
 
-    testName = "Generated"
+    testName = arguments.TestName
+
+    #
+    # Clear any previous run (when implementing fast rules need to check this better)
+    #
+    RunCommand("make clean")
+
+    #
+    # Run versat onnx main (generates software files, header files and resources binary files)
+    #
+
+    # TODO: We are not properly using the test name to actually generate the test that we want.
+    #       Need to move over the logic inside setupTest.py to this part
+
+    if not skipOnnx:
+        testLocation = "tests/generated"
+        modelName = "model.onnx"
+        binOutputLoc = "resources"
+        srcOutputLoc = "software/src"
+        namespaceName = "Generated"
+        generatedFixedSoft = "True"
+        runOnnxCmd = f'bash -c "source ../python_env/bin/activate; python3 ./scripts/onnxMain.py {testLocation} {modelName} {binOutputLoc} {srcOutputLoc} {namespaceName} {generatedFixedSoft}"'
+        print(runOnnxCmd)
+
+        RunCommand(runOnnxCmd)
+
+    #
     # Generate the embedded resource files
+    #
     nameIsValid = [False] * 4
     validPaths = []
     if testSource == TestTransferMethod.EMBED_SOURCE_FILE:
@@ -162,12 +241,14 @@ if __name__ == "__main__":
             result = -1
             if testType == TestType.PC_EMUL:
                 result = RunCommand(
-                    f"objcopy --input binary --output elf64-x86-64 --binary-architecture i386:x86-64 resources/{testName}_{name}.bin {path}"
+                    f"objcopy --input binary --output elf64-x86-64 --binary-architecture i386:x86-64 resources/{testName}_{name}.bin {path}",
+                    True,
                 )
 
             if testType == TestType.SIM_RUN:
                 result = RunCommand(
-                    f"riscv64-unknown-elf-objcopy -I binary -O elf32-littleriscv -B riscv resources/{testName}_{name}.bin {path}"
+                    f"riscv64-unknown-elf-objcopy -I binary -O elf32-littleriscv -B riscv resources/{testName}_{name}.bin {path}",
+                    True,
                 )
 
             if result == 0:
@@ -175,21 +256,35 @@ if __name__ == "__main__":
                 validPaths.append(path)
 
         allObjects = " ".join(validPaths)
-        RunCommand(f"ar rs resources/embed.a {allObjects}")
+
+        canFail = True
+        if len(validPaths) == 0:
+            canFail = False
+
+        # We join everything into a single library to facility building process
+        RunCommand(f"ar rs resources/embed.a {allObjects}", canFail)
     else:
-        RunCommand(f"ar rs resources/embed.a")
+        RunCommand(f"ar rs resources/embed.a", True)
     RunCommand("cp resources/embed.a software/src")
 
-    # Always generate header file
+    #
+    # Generate configuration header file (passes arguments and embeds resource binary files)
+    #
     with open("software/src/versat_conf.h", "w") as f:
+        f.write("#ifndef INCLUDED_VERSAT_CONF\n")
+        f.write("#define INCLUDED_VERSAT_CONF\n")
+        f.write("\n")
+
         f.write(
             f"#define TEST_SOURCE_TRANSFER {1 if testSource == TestTransferMethod.TRANSFER else 0}\n"
         )
         f.write(
             f"#define TEST_SOURCE_EMBEDDED {1 if testSource == TestTransferMethod.EMBED_SOURCE_FILE else 0}\n"
         )
+        f.write("\n")
 
         f.write(f"#if TEST_SOURCE_EMBEDDED\n")
+        f.write("\n")
 
         for i, name in enumerate(names):
             f.write(
@@ -208,50 +303,49 @@ if __name__ == "__main__":
                 )
             else:
                 f.write(
-                    f"const char _binary_resources_{testName}_{name}_bin_start[] = "
+                    f"static const char _binary_resources_{testName}_{name}_bin_start[] = "
                     + "{0,0,0,0}"
                     + ";\n"
                 )
                 f.write(
-                    f"const char _binary_resources_{testName}_{name}_bin_size[] = "
+                    f"static const char _binary_resources_{testName}_{name}_bin_size[] = "
                     + "{0,0,0,0}"
                     + ";\n"
                 )
-
+            f.write("\n")
         f.write(f"#endif //TEST_SOURCE_EMBEDDED\n")
+        f.write("\n")
 
-    # Check fast rules
-    needToRecompileVersat = True
-    canUseFastRule = True
+        if checkResult:
+            f.write(f"#define TEST_CHECK_RESULT 1\n")
+        else:
+            f.write(f"#define TEST_CHECK_RESULT 0\n")
+        f.write("\n")
 
-    """
-    if not previousRun:
-        canUseFastRule = False
+        if testProfile:
+            f.write(f"#define TEST_PROFILE 1\n")
+        else:
+            f.write(f"#define TEST_PROFILE 0\n")
+        f.write("\n")
 
-    if previousRun:
-        if previousRun["type"] != testType:
-            canUseFastRule = False
+        f.write("#endif //INCLUDED_VERSAT_CONF\n")
 
-        if(specHash == previousRun["specHash"]):
-            needToRecompileVersat = False
-
-    if(needToRecompileVersat):
-        canUseFastRule = False
-    """
-
-    error = 0
+    #
+    # Actually generate Versat
+    #
+    RunCommand(f"make generate-versat USE_DEV_VERSAT={1 if devVersat else 0}")
 
     print(testType)
+
     if testType == TestType.PC_EMUL:
-        error = error or RunCommand("make clean pc-emul-run")
+        RunCommand("make pc-emul-run")
 
     if testType == TestType.SIM_RUN:
-        if arguments.VCD:
-            error = error or RunCommand("make clean sim-run INIT_MEM=1 VCD=1")
-        else:
-            error = error or RunCommand("make clean sim-run INIT_MEM=1")
+        vcdArg = f"VCD={1 if arguments.VCD else 0}"
+        RunCommand(f"make clean sim-run INIT_MEM=1 {vcdArg}")
 
     StoreRunInfo({})
 
-    if error:
-        print("Error somewhere")
+    if anyNonZeroReturn:
+        print("The following command had an error (non zero return):\n")
+        print(firstErrorCommand)

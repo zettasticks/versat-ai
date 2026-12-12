@@ -27,6 +27,7 @@ USE_ETHERNET ?= 0
 TESTER ?= 0
 TESTER_SIM ?= 0
 
+USE_DEV_VERSAT ?= 0
 VERSAT_ADD_COUNT ?= 1
 VERSAT_CONV_GRID_X ?= 1
 VERSAT_CONV_GRID_Y ?= 1
@@ -43,13 +44,16 @@ $(PYTHON_ENV):
 
 $(VERSAT_ACCEL): versatSpec.txt
 	@rm -f $(VERSAT_SUBMODULE)/iob_versat.py
-	nix-shell --run "python3 ./scripts/versatGenerate.py -AAddCount=$(VERSAT_ADD_COUNT) -AConvGridX=$(VERSAT_CONV_GRID_X) -AConvGridY=$(VERSAT_CONV_GRID_Y) AXI_DATA_W=$(VERSAT_AXI_DATA_W)"
+	nix-shell --run "python3 ./scripts/versatGenerate.py USE_DEV_VERSAT=$(USE_DEV_VERSAT) -AAddCount=$(VERSAT_ADD_COUNT) -AConvGridX=$(VERSAT_CONV_GRID_X) -AConvGridY=$(VERSAT_CONV_GRID_Y) AXI_DATA_W=$(VERSAT_AXI_DATA_W)"
+
+generate-versat: 
+	$(MAKE) $(VERSAT_ACCEL) USE_DEV_VERSAT=$(USE_DEV_VERSAT)
 
 # Creates resource files that contain the test 
 generate-test: $(PYTHON_ENV)
-	bash -c "source $(PYTHON_ENV)/bin/activate ; python3 ./setupTest.py $(TEST)"
+	bash -c "source $(PYTHON_ENV)/bin/activate; python3 ./setupTest.py $(TEST)"
 
-nix-setup-only: $(VERSAT_ACCEL)
+nix-setup-only: #$(VERSAT_ACCEL)
 	-rm ./hardware/fpga/vivado/iob_aes_ku040_db_g/board.tcl
 	python3 ./scripts/createBoardTcl.py ./hardware/fpga/vivado/iob_aes_ku040_db_g/board.tcl $(VERSAT_AXI_DATA_W)
 	mkdir -p hardware/simulation

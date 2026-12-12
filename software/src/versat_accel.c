@@ -9,11 +9,11 @@
 #define MIN(A, B) (((A < B) ? (A) : (B)))
 #define MAX(A, B) (((A > B) ? (A) : (B)))
 
-#define ACCEL_ADD 1
+#define ACCEL_ADD 0
 #define ACCEL_RELU 0
 #define ACCEL_MAXPOOL 0
 #define ACCEL_AVERAGEPOOL 0
-#define ACCEL_CONV 1
+#define ACCEL_CONV 0
 #define ACCEL_MATMUL 0
 #define ACCEL_SOFTMAX 0
 #define ACCEL_BATCHNORM 0

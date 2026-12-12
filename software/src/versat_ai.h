@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "versat_ai_conf.h"
+#include "versat_conf.h"
 
 // ===============================
 //  Global configurations

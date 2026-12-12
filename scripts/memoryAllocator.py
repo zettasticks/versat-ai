@@ -132,9 +132,9 @@ def CalculateMemoryAllocations(cModel):
             continue
 
         # TODO: Support different tensor types and whatnot.
-        memoryRequired = 16
+        memoryRequired = 0
         for dim in c.outputDimensions:
-            memoryRequired *= TensorSize(dim)
+            memoryRequired += TensorSize(dim)
 
         mem = MemoryAllocation(nodeIndex, lastCycle, memoryRequired)
         indexesToMemoryAllocation[nodeIndex] = mem
@@ -171,9 +171,9 @@ def CalculateMemoryAllocations(cModel):
             continue
 
         # TODO: Support different tensor types and whatnot.
-        memoryRequired = 16
+        memoryRequired = 0
         for dim in c.outputDimensions:
-            memoryRequired *= TensorSize(dim)
+            memoryRequired += TensorSize(dim)
 
         outputOffsets.append(totalOutputMemory)
         c.outputMemoryAddress = MemoryLocation(totalOutputMemory, MemoryType.OUTPUT)
