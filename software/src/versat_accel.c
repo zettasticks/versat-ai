@@ -4,234 +4,13 @@
 #include "stdint.h"
 #include "stdlib.h" // REMOVE THIS AFTER REMOVING MALLOC AND FREE
 
-#include "versat_accel.h"
-
-#define MIN(A, B) (((A < B) ? (A) : (B)))
-#define MAX(A, B) (((A > B) ? (A) : (B)))
-
-#define ACCEL_ADD 0
-#define ACCEL_RELU 0
-#define ACCEL_MAXPOOL 0
-#define ACCEL_AVERAGEPOOL 0
-#define ACCEL_CONV 0
-#define ACCEL_MATMUL 0
-#define ACCEL_SOFTMAX 0
-#define ACCEL_BATCHNORM 0
-#define ACCEL_LRN 0
-#define ACCEL_GEMM 0
-
-typedef union {
-  iptr i;
-  float f;
-} Convertor;
-
-iptr NoConvert(float f) {
-  Convertor c = {};
-  c.f = f;
-  return c.i;
-}
-
-// ======================================
-// Arena stuff, which we will eventually remove since we do not want to allocate
-// memory while performing inference.
-
-unsigned int Align8(unsigned int in) { return ((in + 7) & ~7); }
-
-#define ALIGN(IN, ALIGNMENT) (((IN) + ((ALIGNMENT)-1)) & ~((ALIGNMENT)-1))
-
-void *PushBytes(Arena *arena, int size, int alignment) {
-  arena->used = ALIGN(arena->used, alignment);
-
-  int totalSize = Align8(size); // All allocates are 8 byte aligned. Do not
-                                // worry about alignment further
-
-  if (arena->used + size >= arena->allocated) {
-    for (int i = 0; i < 5; i++) {
-      versat_printf("\n\nArena overflow\n\n");
-    }
-  }
-
-  void *res = (void *)(((char *)arena->mem) + arena->used);
-  arena->used += size;
-
-  return res;
-}
-
-#define PushType(ARENA, TYPE)                                                  \
-  (TYPE *)PushBytes(ARENA, sizeof(TYPE), __alignof__(TYPE))
-#define PushArray(ARENA, COUNT, TYPE)                                          \
-  (TYPE *)PushBytes(ARENA, (COUNT) * sizeof(TYPE), __alignof__(TYPE))
-
-typedef struct {
-  unsigned int firstMarker;
-  unsigned int *secondMarkerPtr;
-} CanaryHeader;
-
-bool CheckCanary(void *memory, int line) {
-  CanaryHeader *asHeader = ((CanaryHeader *)memory) - 1;
-
-#if 1
-  if (asHeader->firstMarker != 0x12345678) {
-    versat_printf("Canary check failed before at line: %d value: %08x \n", line,
-                  asHeader->firstMarker);
-    versat_printf("HeaderPtr: %p FirstMarkerPtr: %p\n", asHeader,
-                  &asHeader->firstMarker);
-    return false;
-  }
-
-  if (*asHeader->secondMarkerPtr != 0x87654321) {
-    versat_printf("Canary check failed after at line: %d value: %08x\n", line,
-                  *asHeader->secondMarkerPtr);
-    versat_printf("SecondMarkerPtr: %p\n", asHeader->secondMarkerPtr);
-    return false;
-  }
-#endif
-
-  return true;
-}
-
-void *PushBytesWithCanary(Arena *arena, int size) {
-  CanaryHeader *header = PushType(arena, CanaryHeader);
-  void *memory = PushBytes(arena, size, 1);
-  unsigned int *last = PushType(arena, unsigned int);
-
-  header->firstMarker = 0x12345678;
-  header->secondMarkerPtr = last;
-
-  *last = 0x87654321;
-
-  // This should never fail, right?
-  if (!CheckCanary(memory, -1)) {
-    versat_printf("%p %p %p\n", header, memory, last);
-  }
-
-  return memory;
-}
-
-#define PushTypeWithCanary(ARENA, TYPE)                                        \
-  (TYPE *)PushBytesWithCanary(ARENA, sizeof(TYPE))
-#define PushArrayWithCanary(ARENA, COUNT, TYPE)                                \
-  (TYPE *)PushBytesWithCanary(ARENA, (COUNT) * sizeof(TYPE))
-
-typedef struct {
-  Arena *arena;
-  int used;
-} ArenaMark;
-
-ArenaMark MarkArena(Arena *arena) {
-  ArenaMark mark = {};
-  mark.arena = arena;
-  mark.used = arena->used;
-  return mark;
-}
-
-void MarkPop(ArenaMark mark) { mark.arena->used = mark.used; }
-
-// TODO: All this memory allocation is very bad. We do not want to allocate
-// memory at all, and we would like to push as much memory stuff to the outside
-// code. We want memory to be allocated once by the user before calling
-Tensor PushTensor(Arena *arena, int64_t *dims, int numberDims) {
-  Tensor tensor = CreateTensor_NoAllocate(dims, numberDims);
-
-  int size = 1;
-  for (int i = 0; i < numberDims; i++) {
-    size *= dims[i];
-  }
-
-  tensor.data = PushArrayWithCanary(arena, size, float);
-  return tensor;
-}
-
-static void Tensor_CheckCanary_(Tensor in, int line) {
-  CheckCanary(in.data, line);
-}
-#define Tensor_CheckCanary(IN) Tensor_CheckCanary_(IN, __LINE__)
-
-Tensor Tensor_Transpose(Tensor input, int *transposeIndex, Arena *arenaOut) {
-  int size = input.dims.size;
-  int64_t *inDims = input.dims.data;
-
-  int64_t outDims[MAX_DIMS] = {};
-
-  for (int i = 0; i < size; i++) {
-    int index = transposeIndex[i];
-    outDims[i] = inDims[index];
-  }
-
-  Tensor res = PushTensor(arenaOut, outDims, size);
-
-  AddressGen in = StartAddress(inDims, inDims, size);
-  AddressGen out = StartAddress(outDims, outDims, size);
-
-  for (; Address_IsValid(&in); Address_Advance(&in)) {
-    int inAddr = Address_GetValue(&in);
-
-    for (int i = 0; i < size; i++) {
-      int index = transposeIndex[i];
-      out.addressVars[i] = in.addressVars[index];
-    }
-
-    int outAddr = Address_GetValue(&out);
-
-    res.data[outAddr] = input.data[inAddr];
-  }
-
-  return res;
-}
-
-Tensor Tensor_ExtractView(Tensor input, int dimIndex, int start, int size,
-                          Arena *arenaOut) {
-  AddressGen in =
-      StartAddress(input.dims.data, input.dims.data, input.dims.size);
-
-  in.offsetAddressVars[dimIndex] = start;
-  in.iterationDims[dimIndex] = (int64_t)size;
-
-  Dimensions outDims = input.dims;
-  outDims.data[dimIndex] = size;
-
-  Tensor output = PushTensor(arenaOut, outDims.data, outDims.size);
-  AddressGen out = StartAddress(outDims.data, outDims.data, outDims.size);
-
-  for (; Address_IsValid(&in); Address_Advance(&in), Address_Advance(&out)) {
-    int inIndex = Address_GetValue(&in);
-    int outIndex = Address_GetValue(&out);
-
-    output.data[outIndex] = input.data[inIndex];
-  }
-
-  return output;
-}
-
-static inline int64_t GetDim(int64_t *dimArray, int dimSize, int index) {
-  if (index < dimSize) {
-    return MAX(dimArray[index], 1);
-  }
-
-  return 1;
-}
-
-static inline int64_t GetSize(int64_t *dimArray, int dimSize, int index) {
-  if (index < dimSize) {
-    if (dimArray[index] > 1) {
-      return 1;
-    }
-  }
-
-  return 0;
-}
-
-#define SWAP(TYPE, A, B)                                                       \
-  do {                                                                         \
-    TYPE t = A;                                                                \
-    A = B;                                                                     \
-    B = t;                                                                     \
-  } while (0)
-
-#include <string.h>
-
 void *Versat_Add(void *inputA, void *inputB, void *output, int index,
                  AddInfo *info) {
+  float *f = (float *)inputA;
+  for (int i = 0; i < 4; i++) {
+    versat_printf("%f\n", f[i]);
+  }
+
 #if ACCEL_ADD
   int64_t *l = VERSAT_AddInfo_firstInputDims(info);
   int64_t *r = VERSAT_AddInfo_secondInputDims(info);
@@ -355,45 +134,6 @@ void *Versat_Reshape(void *data, void *shape, void *output, int index,
   return data;
 }
 
-static inline void MaxPool_ProcessWindow(AdvancedWindow w, int channel,
-                                         void *input, void *output,
-                                         MaxPoolInfo *info) {
-#if ACCEL_MAXPOOL
-  // volatile Top_MaxpoolConfig *config = &accelConfig->Top_Maxpool;
-
-  int64_t *inputDims = VERSAT_MaxPoolInfo_inputDims(info);
-  int64_t *outputDims = VERSAT_MaxPoolInfo_outputDims(info);
-  int *kernelDims = VERSAT_MaxPoolInfo_kernelDims(info);
-  int *strideDims = VERSAT_MaxPoolInfo_strideDims(info);
-  int *padsDims = VERSAT_MaxPoolInfo_padsDims(info);
-
-  int inputImageW = inputDims[3];
-  int inputImageH = inputDims[2];
-
-  int outputImageW = outputDims[3];
-  int outputImageH = outputDims[2];
-
-  int cInStart = channel * inputImageH * inputImageW;
-  int cOutStart = channel * outputImageH * outputImageW;
-
-  int stride = w.actualKernelW * w.actualKernelH;
-
-  int strideW = strideDims[1];
-  int strideH = strideDims[0];
-
-  Final_Top_Maxpool_Features(input, w.inputX, w.inputY, cInStart,
-                             w.actualKernelW, w.actualKernelH, inputImageW,
-                             w.outputW, w.outputH, strideW, strideH);
-
-  Final_Top_Maxpool_Output(output, w.outputX, w.outputY, cOutStart, w.outputW,
-                           w.outputH, outputImageW, stride);
-
-  Final_Top_Maxpool_Stride(stride);
-  // config->accum.strideMinusOne = stride - 1;
-  StartAccelerator();
-#endif
-}
-
 // Currently hardcoded for 2D kernels.
 void *Versat_MaxPool(void *inputX, void *output, int index, MaxPoolInfo *info) {
   // forceDoubleLoop = true;
@@ -417,7 +157,7 @@ void *Versat_MaxPool(void *inputX, void *output, int index, MaxPoolInfo *info) {
 
     for (; WindowGen_Valid(gen); WindowGen_Advance(gen)) {
       AdvancedWindow w = WindowGen_Get(gen);
-      MaxPool_ProcessWindow(w, c, inputX, output, info);
+      MaxPool_ProcessWindow(w, c, inputX, output, extra);
     }
   }
 
@@ -426,51 +166,6 @@ void *Versat_MaxPool(void *inputX, void *output, int index, MaxPoolInfo *info) {
 #endif
 
   return output;
-}
-
-static inline void AveragePool_ProcessWindow(AdvancedWindow w, int channel,
-                                             void *input, void *output,
-                                             AveragePoolInfo *info) {
-#if ACCEL_AVERAGEPOOL
-  // volatile Top_AveragePoolConfig *config = &accelConfig->Top_AveragePool;
-
-  int64_t *inputDims = VERSAT_AveragePoolInfo_inputDims(info);
-  int64_t *outputDims = VERSAT_AveragePoolInfo_outputDims(info);
-  int *kernelDims = VERSAT_AveragePoolInfo_kernelDims(info);
-  int *strideDims = VERSAT_AveragePoolInfo_strideDims(info);
-  int *padsDims = VERSAT_AveragePoolInfo_padsDims(info);
-
-  int inputImageW = inputDims[3];
-  int inputImageH = inputDims[2];
-
-  int outputImageW = outputDims[3];
-  int outputImageH = outputDims[2];
-
-  int cInStart = channel * inputImageH * inputImageW;
-  int cOutStart = channel * outputImageH * outputImageW;
-
-  int stride = w.actualKernelW * w.actualKernelH;
-
-  int strideW = strideDims[1];
-  int strideH = strideDims[0];
-
-  float *asFloat = (float *)output;
-  float *correctedOutputStart = asFloat +
-                                (channel * outputImageH * outputImageW) +
-                                (w.outputY * outputImageW) + w.outputX;
-
-  Final_Top_AveragePool_Features(input, w.inputX, w.inputY, cInStart,
-                                 w.actualKernelW, w.actualKernelH, inputImageW,
-                                 w.outputW, w.outputH, strideW, strideH);
-  Final_Top_AveragePool_Output(correctedOutputStart, 0, 0, 0, w.outputW,
-                               w.outputH, outputImageW, stride);
-
-  Final_Top_AveragePool_Init(stride, NoConvert(1.0f / (float)stride));
-
-  // config->averagePool_accum.strideMinusOne = stride - 1;
-  // config->invertedDivisor.constant = NoConvert(1.0f / (float)stride);
-  StartAccelerator();
-#endif
 }
 
 // Currently hardcoded for 2D kernels.
@@ -496,7 +191,7 @@ void *Versat_AveragePool(void *inputX, void *output, int index,
   for (; WindowGen_Valid(gen); WindowGen_Advance(gen)) {
     AdvancedWindow w = WindowGen_Get(gen);
     // AdvancedWindow_Print(w);
-    AveragePool_ProcessWindow(w, w.outputC, inputX, output, info);
+    AveragePool_ProcessWindow(w, w.outputC, inputX, output, extra);
   }
   //}
 
@@ -509,98 +204,9 @@ void *Versat_AveragePool(void *inputX, void *output, int index,
 #endif
 }
 
-// The reason everything works is because the inputChannels is being divided by
-// the group already
-//
-
-void ConvWithBias_ProcessWindow(ExtraInfo extra, AdvancedWindow w, void *inputX,
-                                void *inputW, void *outAddr, float *bias,
-                                ConvInfo *info, int inputC, int outputC,
-                                int g) {
-#if ACCEL_CONV
-  // ProfileScope(1, "Window gen begin");
-
-  // volatile Top_ConvConfig *config = &accelConfig->Top_Conv;
-
-  int64_t *inputDims = VERSAT_ConvInfo_inputDims(info);
-  int64_t *outputDims = VERSAT_ConvInfo_outputDims(info);
-  int *kernelDims = VERSAT_ConvInfo_kernelDims(info);
-  int *strideDims = VERSAT_ConvInfo_strideDims(info);
-
-  int inputChannels = inputDims[1];
-  int inputImageW = inputDims[3] + extra.padW;
-
-  if (info->isNHWC) {
-    inputChannels = inputDims[3];
-    inputImageW = inputDims[2] + extra.padW;
-  }
-
-  int inputImageC = inputC;
-  int outputImageW = outputDims[3];
-
-  if (info->isNHWC) {
-    outputImageW = outputDims[2];
-  }
-
-  int kernelW = kernelDims[1];
-  int kernelH = kernelDims[0];
-
-  int stride = w.actualKernelW * w.actualKernelH * inputImageC;
-  int convChannelSize = inputImageC;
-
-  int convStartC = 0; // We must always process the entire input channels.
-
-  int inChannelsPerGroup = inputChannels / info->group;
-  int groupOffset = g * inChannelsPerGroup;
-
-  // ProfileScope(1, "Before main init function");
-  Final_Top_Conv_FeaturesWeightsOutputs(
-      inputX, inputW, outAddr, w.actualKernelW, w.actualKernelH,
-      convChannelSize,
-
-      w.outputH, w.outputW, w.outputSizeC,
-
-      w.inputX, w.inputY, w.kernelStartW, w.kernelStartH, w.startC, w.outputX,
-      w.outputY,
-
-      inputImageW, inputImageC, convStartC, kernelW, kernelH,
-
-      outputImageW, stride, outputC,
-
-      strideDims[1], strideDims[0]);
-  // ProfileScope(1, "After main init function");
-
-  if (bias == NULL) {
-    static float bias = 0.0f;
-    Final_Top_Conv_Bias(&bias, 1, 1, w.outputW, w.outputH, w.actualKernelH,
-                        w.actualKernelW, inputImageC);
-  } else {
-    Final_Top_Conv_Bias(bias + w.startC, w.outputSizeC, stride, w.outputW,
-                        w.outputH, w.actualKernelH, w.actualKernelW,
-                        inputImageC);
-  }
-
-  // ProfileScope(1,"Gonna start accel");
-  StartAccelerator();
-  // ProfileScope(1, "Window gen end");
-#endif
-}
-
 void *Versat_Conv(void *inputX, void *inputW, void *output, int index,
                   ConvInfo *info) {
   Versat_ConvWithBias(inputX, inputW, NULL, output, index, info);
-}
-
-static bool PowerOf2(int val) {
-  if (val == 0) {
-    return false;
-  }
-
-  if ((val & (val - 1)) == 0) {
-    return true;
-  }
-
-  return false;
 }
 
 void *Versat_ConvWithBias(void *inputX, void *inputW, void *inputB,
@@ -658,7 +264,7 @@ void *Versat_ConvWithBias(void *inputX, void *inputW, void *inputB,
   int kernelW = kernelDims[1];
   int kernelH = kernelDims[0];
 
-  VersatVarSpec outputCSpec = {1, (outputChannels / group), 0};
+  VersatVarSpec outputCSpec = {1, outputChannels, 0};
   VersatVarSpec outputWSpec = {1, outputImageW, 1};
   VersatVarSpec outputHSpec = {1, outputImageH, 2};
 
@@ -668,11 +274,13 @@ void *Versat_ConvWithBias(void *inputX, void *inputW, void *inputB,
       kernelW, kernelH, inputChannels, &outputHSpec, &outputWSpec,
       &outputCSpec);
 
+#if 0
   if (bytesUsed > 65536) {
     outputCSpec.value /= 4;
     outputWSpec.value = 1;
     outputHSpec.value = 1;
   }
+#endif
 
 #if 0
   versat_printf("%d %d %d %d\n", bytesUsed, outputCSpec.value,
@@ -803,7 +411,8 @@ void *Versat_ConvWithBias(void *inputX, void *inputW, void *inputB,
             ((float *)inputW) +
                 g * (kernelSmallSize * (outputChannels / group) *
                      (inputChannels / group)),
-            &properOutput[index], trueBias, info, inputC, outputC, g);
+            &properOutput[index], trueBias, inputC, outputC, g, group,
+            kernelDims, strideDims);
       }
 #endif
 
@@ -857,6 +466,7 @@ void *Versat_ConvWithBias(void *inputX, void *inputW, void *inputB,
     int cOutSize = outputChannels / group;
     int totalSizePerGroup = cOutSize * outputImageH * outputImageW;
 
+    int index = 0;
     for (int g = 0; g < group; g++) {
       float *groupData = fullOutput.data + (totalSizePerGroup * g);
 
@@ -1270,8 +880,6 @@ void *Versat_LRN(void *input, void *out, int index, LRNInfo *info) {
       }
     }
   }
-
-  // ActivateMergedAccelerator(MergeType_Top_LRN);
 
   Final_Top_LRN_LoadMantissa(logMantissaTable, LOG_MANTISSA_TABLE_SIZE);
   Final_Top_LRN_LoadExp(expTable, EXP_TABLE_SIZE);

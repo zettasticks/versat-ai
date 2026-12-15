@@ -562,6 +562,8 @@ def GenerateDebug(
         f"onnx.__version__={__version__!r}, opset={onnx_opset_version()}, IR_VERSION={IR_VERSION}"
     )
 
+    # print(operatorNameToSpec)
+
     # TODO: Only fetching one test, mainly because only a few of the test models actually contain more than 1 test.
     amountOfTests = len(glob.glob(os.path.join(testLocation, "test_data_set_*")))
     print("Tests found", amountOfTests)
@@ -1484,7 +1486,7 @@ def GenerateDebug(
     inputSizes = [0]
 
     if len(allInputData) > 0:
-        inputSizes = [TensorSize(x.shape) for x in allInputData]
+        inputSizes = [TensorByteSize(x.shape) for x in allInputData]
         inputOffsets, totalInputSize = CalculateOffsetFromSize(inputSizes)
 
     print(inputOffsets, totalInputSize)
@@ -1498,95 +1500,100 @@ def GenerateDebug(
         #
         # Fixed functions
         #
+        if not generateFixedSoft:
+            f.write("// Fixed soft was disabled")
 
-        f.write('#include "versat_private.h"\n')
-        f.write('#include "versat_accel.h"\n\n')
-        for index, op in enumerate(cModel.operations):
-            if op.opName == "Relu":
-                funcName = f"{op.opName}Func_{index}"
-                f.write(f"void* {funcName}(void* input,void* output)" + "{\n")
-                f.write(f"  Final_{funcName}(input,output);\n")
-                f.write(f"  RunAccelerator(3);\n")
-                f.write(f"  return output;\n")
-                f.write("}\n")
+        if generateFixedSoft:
+            f.write('#include "versat_private.h"\n')
+            f.write('#include "versat_accel.h"\n\n')
+            for index, op in enumerate(cModel.operations):
+                spec = operatorNameToSpec[op.opName]
+                if not spec.emitFixed:
+                    print(f"Currently fixed is not implemented for: {spec.name}")
+                    continue
 
-        def OutputInferenceFunction(debugging, fuctionName, useVersat, measureTime):
-            if debugging:
-                f.write(
-                    f"\nInferenceOutput {fuctionName}(void* outputMemory,void* temporaryMemory,void** inputs,void* modelMemory,void* correctInput)"
-                    + "{\n"
-                )
-            else:
-                f.write(
-                    f"\nInferenceOutput {fuctionName}(void* outputMemory,void* temporaryMemory,void** inputs,void* modelMemory)"
-                    + "{\n"
-                )
+                print(op.opName, spec)
+                spec.emitFixed(f, index, op)
 
-            opSeen = {}
-            for index, c in enumerate(cModel.operations):
-                content = []
-                for inp in c.inputs:
-                    if inp.sourceType == DataSourceType.INITIALIZER:
-                        content.append(
-                            f"VERSAT_OFFSET_PTR(modelMemory,{packedInitializers.offsets[inp.index]})"
-                        )
-                    elif inp.sourceType == DataSourceType.MODEL_INPUT:
-                        content.append(f"inputs[{inp.index}]")
-                    else:
-                        if debugging:
-                            content.append(
-                                f"VERSAT_OFFSET_PTR(correctInput,{packedCorrectData.offsets[inp.index]})"
-                            )
-                        else:
-                            content.append(f"res_{inp.index}")
-
-                outputStr = ""
-                if c.outputMemoryAddress.memType == MemoryType.TEMP:
-                    outputStr = f"VERSAT_OFFSET_PTR(temporaryMemory,{c.outputMemoryAddress.offset})"
+            def OutputInferenceFunction(debugging, fuctionName, useVersat, measureTime):
+                if debugging:
+                    f.write(
+                        f"\nInferenceOutput {fuctionName}(void* outputMemory,void* temporaryMemory,void** inputs,void* modelMemory,void* correctInput)"
+                        + "{\n"
+                    )
                 else:
-                    outputStr = f"VERSAT_OFFSET_PTR(outputMemory,{c.outputMemoryAddress.offset})"
+                    f.write(
+                        f"\nInferenceOutput {fuctionName}(void* outputMemory,void* temporaryMemory,void** inputs,void* modelMemory)"
+                        + "{\n"
+                    )
 
-                funcName = f"{op.opName}Func_{index}"
+                opSeen = {}
+                for index, c in enumerate(cModel.operations):
+                    content = []
+                    for inp in c.inputs:
+                        if inp.sourceType == DataSourceType.INITIALIZER:
+                            content.append(
+                                f"VERSAT_OFFSET_PTR(modelMemory,{packedInitializers.offsets[inp.index]})"
+                            )
+                        elif inp.sourceType == DataSourceType.MODEL_INPUT:
+                            content.append(f"inputs[{inp.index}]")
+                        else:
+                            if debugging:
+                                content.append(
+                                    f"VERSAT_OFFSET_PTR(correctInput,{packedCorrectData.offsets[inp.index]})"
+                                )
+                            else:
+                                content.append(f"res_{inp.index}")
 
-                # functionName = OperationToFunctionName(c, useVersat)
+                    outputStr = ""
+                    if c.outputMemoryAddress.memType == MemoryType.TEMP:
+                        outputStr = f"VERSAT_OFFSET_PTR(temporaryMemory,{c.outputMemoryAddress.offset})"
+                    else:
+                        outputStr = f"VERSAT_OFFSET_PTR(outputMemory,{c.outputMemoryAddress.offset})"
 
-                opIndex = opSeen.get(c.opName, -1) + 1
-                opSeen[c.opName] = opIndex
-                # if debugging:
-                #    f.write(f'  versat_printf("Gonna run layer {index}\\n");\n')
+                    funcName = f"{c.opName}Func_{index}"
+
+                    # functionName = OperationToFunctionName(c, useVersat)
+
+                    opIndex = opSeen.get(c.opName, -1) + 1
+                    opSeen[c.opName] = opIndex
+                    # if debugging:
+                    #    f.write(f'  versat_printf("Gonna run layer {index}\\n");\n')
+
+                    if measureTime:
+                        f.write(f"  {namespace}_time[{index}] = versat_time();\n")
+
+                    f.write(
+                        f"  void* res_{index} = "
+                        + funcName
+                        + "("
+                        + ",".join(content)
+                        + f",{outputStr});\n"
+                    )
+                    if debugging and (IsOperatorRegistered(c.opName)):
+                        f.write("  {\n")
+                        f.write("  LayerInfo layer = {};\n")
+                        f.write(
+                            f"  layer.outputSize = {TensorByteSize(c.outputDimensions[0])};\n"
+                        )
+                        f.write(f'  layer.typeName = "{c.opName}";\n')
+
+                        f.write(
+                            f"  AssertAlmostEqual(res_{index},VERSAT_OFFSET_PTR(correctInput,{packedCorrectData.offsets[c.nodeIndex]}),{index},0.001f,&layer);\n"
+                        )
+                        f.write("  }\n")
 
                 if measureTime:
-                    f.write(f"  {namespace}_time[{index}] = versat_time();\n")
-
-                f.write(
-                    f"  void* res_{index} = "
-                    + funcName
-                    + "("
-                    + ",".join(content)
-                    + f",{outputStr});\n"
-                )
-                if debugging and (IsOperatorRegistered(c.opName)):
-                    f.write("  {\n")
-                    f.write("  LayerInfo layer = {};\n")
                     f.write(
-                        f"  layer.outputSize = {TensorSize(c.outputDimensions[0])};\n"
+                        f"  {namespace}_time[{len(cModel.operations)}] = versat_time();\n"
                     )
-                    f.write(f'  layer.typeName = "{c.opName}";\n')
 
-                    f.write(
-                        f"  AssertAlmostEqual(res_{index},VERSAT_OFFSET_PTR(correctInput,{packedCorrectData.offsets[c.nodeIndex]}),{index},0.001f,&layer);\n"
-                    )
-                    f.write("  }\n")
+                f.write("  return (InferenceOutput){};\n")
+                f.write("}\n")
 
-            if measureTime:
-                f.write(
-                    f"  {namespace}_time[{len(cModel.operations)}] = versat_time();\n"
-                )
-
-            f.write("  return (InferenceOutput){};\n")
-            f.write("}\n")
-
-        OutputInferenceFunction(True, f"{namespace}_SoftwareRunInference", False, False)
+            OutputInferenceFunction(
+                True, f"{namespace}_SoftwareRunInference", False, False
+            )
 
     #
     # Generate spec file
@@ -1594,68 +1601,20 @@ def GenerateDebug(
     with open("versatSpec.txt", "w") as f:
         f.write(FIXED_SPEC_TEMPLATE)
         funcIndex = 0
-        if generateFixedSoft:
+        # TODO: NOT PROPER
+        if 0 and generateFixedSoft:
             for index, op in enumerate(cModel.operations):
+                funcName = f"{op.opName}Func_{index}"
                 if op.opName == "Relu":
                     in0 = op.inputDimensions[0]
-                    size = TensorSize(in0) // 4  # We want element size, not byte size
+                    size = TensorSize(in0)
 
-                    funcName = f"{op.opName}Func_{index}"
                     f.write(
                         "   config "
                         + funcName
                         + "(inAddr : Buffer,outAddr : Buffer){\n      relu.Simple(inAddr,outAddr,"
                         + str(size)
                         + ");\n   }\n"
-                    )
-
-                if op.opName == "Conv":
-                    attr = GetAttributesForOperator(op)
-
-                    # {'auto_pad': 'NOTSET', 'dilations': [1, 1], 'group': 1, 'kernel_shape': [2, 2], 'pads': [0, 0, 0, 0], 'strides': [2, 2]}
-                    in0 = op.inputDimensions[0]
-                    in1 = op.inputDimensions[1]
-
-                    out = op.outputDimensions[0]
-
-                    print(attr["auto_pad"])
-                    print(attr["dilations"])
-                    print(attr["group"])
-                    print(attr["kernel_shape"])
-                    print(attr["pads"])
-                    print(attr["strides"])
-
-                    kernel = attr["kernel_shape"]
-                    stride = attr["strides"]
-
-                    # Order is NCHW
-                    outputH = out[2]
-                    outputW = out[3]
-                    featuresAmount = out[1]
-                    sizeC = in0[1]
-                    startX = 0
-                    startY = 0
-                    kernelStartX = 0
-                    kernelStartY = 0
-                    outCStart = 0
-                    outStartX = 0
-                    outStartY = 0
-                    inputImageW = in0[3]
-                    inputImagePerGroup = in0[1]
-                    startC = 0
-                    kernelW = kernel[1]
-                    kernelH = kernel[0]
-                    outputWidth = out[3]
-                    strideBad = 0
-                    outputChannels = out[1]
-                    strideW = stride[1]
-                    strideH = stride[0]
-
-                    convFunc = f"  conv.FeaturesWeightsOutputs(inputX,inputW,outAddr,{kernelW},{kernelH},{sizeC},{outputH},{outputW},{featuresAmount},{startX},{startY},{kernelStartX},{kernelStartY},{outCStart},{outStartX},{outStartY},{inputImageW},{inputImagePerGroup},{startC},{kernelW},{kernelH},{outputWidth},{strideBad},{outputChannels},{strideW},{strideH});"
-                    f.write(
-                        "config Func(inputX : Buffer,inputW : Buffer,outAddr : Buffer){\n"
-                        + convFunc
-                        + "\n}\n"
                     )
 
         f.write("\n\n}\n")
@@ -1817,7 +1776,7 @@ def GenerateDebug(
 
         outputSize = 0
         for x in op.outputDimensions:
-            outputSize += TensorSize(x)
+            outputSize += TensorByteSize(x)
 
         if op.correctOutputData is not None:
             opInfo.U32(outputSize)
@@ -1836,7 +1795,7 @@ def GenerateDebug(
 
             inpByteSize = 0
             if inp.tensorDims:
-                inpByteSize += TensorSize(inp.tensorDims)
+                inpByteSize += TensorByteSize(inp.tensorDims)
 
             if not found and inp.sourceType == DataSourceType.INITIALIZER:
                 found = True

@@ -1853,11 +1853,21 @@ def GenerateTest(outputPath):
     config = GenerateTestConfig()
 
     # The problem might be in the handling of the group operation.
-    # CreateConvolution([1, 1, 2, 2], 1, [2, 2], [2, 2], [1, 1], 1, False)
-    CreateUnaryOpTest("Relu", [2, 4])  # 2 * 4 = 8 elements (floats) == 32 bytes
+    # CreateBinaryOpTest("Add", [3, 2], [3, 2])
+    # CreateUnaryOpTest("Relu", [2, 4])  # 2 * 4 = 8 elements (floats) == 32 bytes
+    # CreateReshape([4, 2], [8])
+    # CreateBinaryOpTest("MatMul", [2, 1, 3], [3, 4])
+    # CreateSoftmax([1], 0)
+    # CreateBatchNormalization([1, 1, 1, 1])
+    # CreateLRN([1, 3, 2, 2], int(3), 0.5, 0.35, 0.5)
+    # CreateGemm([2, 2], [2, 2])
+    # CreateMaxPool([1, 1, 4, 4], [2, 2], [2, 2], "NOTSET", [0, 0, 0, 0])
+    # CreateAveragePool([1, 1, 4, 4], [2, 2], [2, 2], "NOTSET", [0, 0, 0, 0])
+
+    # CreateTranspose([2, 2], [0, 1])
 
     config.testAdd = 0
-    config.testRelu = 1
+    config.testRelu = 0
     config.testReshape = 0
     config.testTranspose = 0
     config.testMaxPool = 0
@@ -1874,6 +1884,12 @@ def GenerateTest(outputPath):
     config.generateOneOfEach = 0
     config.generativeTests = 0
     config.testBig = 0
+
+    # CreateConvolution([1, 2, 2, 2], 2, [2, 2], [2, 2], [1, 1], 1)
+    CreateConvolution([1, 1, 2, 3], 1, [2, 3], [2, 3], [1, 1], 1, True)
+    CreateConvolution([1, 1, 3, 2], 1, [3, 2], [3, 2], [1, 1], 1, True)
+    CreateConvolution([1, 1, 4, 9], 1, [2, 3], [2, 3], [1, 1], 1, True)
+    CreateConvolution([1, 1, 9, 4], 1, [3, 2], [3, 2], [1, 1], 1, True)
 
     GenerateSimpleTest(config)
     OutputFilesFromTestList(outputPath)

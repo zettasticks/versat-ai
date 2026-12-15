@@ -158,6 +158,8 @@ if __name__ == "__main__":
     testType = None
     devVersat = False
     skipOnnx = False
+    skipClean = False
+    exitAfterOnnx = False
 
     if arguments.command == "pc-emul":
         testType = TestType.PC_EMUL
@@ -199,12 +201,29 @@ if __name__ == "__main__":
     if not testType:
         print("Error, no test type defined")
 
+    if testType == TestType.ONLY_GEN:
+        skipClean = True
+        exitAfterOnnx = True
+
     testName = arguments.TestName
+
+    #
+    # Flag dependencies
+    #
+    if fixedSoft and testSource != TestTransferMethod.EMBED_SOURCE_FILE:
+        print("Error, file transfer method must be EMBED in order to use fixedSoft")
+        exit(-1)
 
     #
     # Clear any previous run (when implementing fast rules need to check this better)
     #
-    RunCommand("make clean")
+    if not skipClean:
+        RunCommand("make clean")
+
+    #
+    # Generate test
+    #
+    RunCommand("make generate-test")
 
     #
     # Run versat onnx main (generates software files, header files and resources binary files)
@@ -219,19 +238,22 @@ if __name__ == "__main__":
         binOutputLoc = "resources"
         srcOutputLoc = "software/src"
         namespaceName = "Generated"
-        generatedFixedSoft = "True"
+        generatedFixedSoft = fixedSoft
         runOnnxCmd = f'bash -c "source ../python_env/bin/activate; python3 ./scripts/onnxMain.py {testLocation} {modelName} {binOutputLoc} {srcOutputLoc} {namespaceName} {generatedFixedSoft}"'
         print(runOnnxCmd)
 
         RunCommand(runOnnxCmd)
+
+    if exitAfterOnnx:
+        exit(0)
 
     #
     # Generate the embedded resource files
     #
     nameIsValid = [False] * 4
     validPaths = []
+    names = ["correctOutputs", "inputs", "metamodel", "model"]
     if testSource == TestTransferMethod.EMBED_SOURCE_FILE:
-        names = ["correctOutputs", "inputs", "metamodel", "model"]
         paths = [os.path.join("resources", f"embed_{name}.o") for name in names]
 
         for i in range(0, len(names)):

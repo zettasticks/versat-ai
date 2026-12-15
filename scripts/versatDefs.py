@@ -243,13 +243,14 @@ class BroadcastType(Enum):
 @dataclass
 class OnnxOperatorSpec:
     name: str
-    index: int  # Must be different for each operator.
-    emitFunction: Callable
+    index: int = -1  # Must be different for each operator. Set automatically
+    emitFunction: Callable = None
     emitStructure: list = field(default_factory=list)
     attributesDict: dict[str, OnnxAttribute] = field(default_factory=dict)
     supportedByVersat: bool = False
     broadcastType: BroadcastType = BroadcastType.NO_BROADCAST
     floatPrecision: float = 0.001
+    emitFixed: Callable = None
 
 
 @dataclass
