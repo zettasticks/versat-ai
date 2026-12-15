@@ -292,11 +292,12 @@ def EmitFixedRelu(f: typing.TextIO, index: int, op: Operation):
     float *inputView = (float *)input;
     float *outputView = (float *)output;
     for (int64_t i = 0; i < totalSize; i += maxAtATime) {
-    int size = MIN(maxAtATime, totalSize - i);
+        versat_printf("%d\\n",i);
+        int size = MIN(maxAtATime, totalSize - i);
 
-    Final_Top_Relu_Simple(&inputView[i], &outputView[i], size);
+        Final_Top_Relu_Simple(&inputView[i], &outputView[i], size);
 
-    RunAccelerator(1);
+        RunAccelerator(1);
     }
 
     VERSAT_DisableReadsAndWrites();
@@ -693,9 +694,12 @@ def EmitFixedConv(f: typing.TextIO, index: int, op: Operation):
     funcName = f"ConvFunc_{index}"
 
     attr = GetAttributesForOperator(op)
-
     inputA = op.inputDimensions[0]
     output = op.outputDimensions[0]
+
+    hasBias = False
+    if len(op.inputDimensions) > 2:
+        hasBias = True
 
     d = op.inputDimensions[0]
     dims = len(d)
@@ -782,10 +786,16 @@ def EmitFixedConv(f: typing.TextIO, index: int, op: Operation):
     extraDecl += f"{leftPadW},{leftPadH},{rightPadW},{rightPadH},{padW},{padH}"
     extraDecl += "};\n"
 
-    f.write(
-        f"void* {funcName}(void *inputX, void *inputW, void *inputB,void *output)"
-        + "{\n"
-    )
+    if not hasBias:
+        f.write(
+            f"void* {funcName}_temp(void *inputX, void *inputW, void *inputB,void *output)"
+            + "{\n"
+        )
+    else:
+        f.write(
+            f"void* {funcName}(void *inputX, void *inputW, void *inputB,void *output)"
+            + "{\n"
+        )
 
     f.write("  int64_t inputDims[] = {" + ",".join([str(x) for x in inputA]) + "};\n")
     f.write("  int64_t outputDims[] = {" + ",".join([str(x) for x in output]) + "};\n")
@@ -1058,6 +1068,13 @@ def EmitFixedConv(f: typing.TextIO, index: int, op: Operation):
   return output;
 }\n"""
     )
+
+    if not hasBias:
+        f.write(
+            f"""void* {funcName}(void *inputX, void *inputW,void *output){{
+    return {funcName}_temp(inputX,inputW,0,output);
+    }}\n"""
+        )
 
 
 convSpec = OnnxOperatorSpec("Conv", 4, EmitConv, convStructure, convAttributes, True)

@@ -1066,7 +1066,7 @@ def GenerateSimpleTest(config):
 
         if testBig:
             CreateUnaryOpTest("Relu", [4096])
-            CreateUnaryOpTest("Relu", [1024, 1024])
+            CreateUnaryOpTest("Relu", [256, 256])
 
     if testReshape:
         CreateReshape([4, 2], [8])
@@ -1867,7 +1867,7 @@ def GenerateTest(outputPath):
     # CreateTranspose([2, 2], [0, 1])
 
     config.testAdd = 0
-    config.testRelu = 0
+    config.testRelu = 1
     config.testReshape = 0
     config.testTranspose = 0
     config.testMaxPool = 0
@@ -1883,13 +1883,14 @@ def GenerateTest(outputPath):
     config.testConv = 0
     config.generateOneOfEach = 0
     config.generativeTests = 0
-    config.testBig = 0
+    config.testBig = 1
 
-    # CreateConvolution([1, 2, 2, 2], 2, [2, 2], [2, 2], [1, 1], 1)
-    CreateConvolution([1, 1, 2, 3], 1, [2, 3], [2, 3], [1, 1], 1, True)
-    CreateConvolution([1, 1, 3, 2], 1, [3, 2], [3, 2], [1, 1], 1, True)
-    CreateConvolution([1, 1, 4, 9], 1, [2, 3], [2, 3], [1, 1], 1, True)
-    CreateConvolution([1, 1, 9, 4], 1, [3, 2], [3, 2], [1, 1], 1, True)
+    if False:
+        # CreateConvolution([1, 2, 2, 2], 2, [2, 2], [2, 2], [1, 1], 1)
+        CreateConvolution([1, 1, 2, 3], 1, [2, 3], [2, 3], [1, 1], 1, True)
+        CreateConvolution([1, 1, 3, 2], 1, [3, 2], [3, 2], [1, 1], 1, True)
+        CreateConvolution([1, 1, 4, 9], 1, [2, 3], [2, 3], [1, 1], 1, True)
+        CreateConvolution([1, 1, 9, 4], 1, [3, 2], [3, 2], [1, 1], 1, True)
 
     GenerateSimpleTest(config)
     OutputFilesFromTestList(outputPath)

@@ -246,17 +246,11 @@ int main() {
 
     ptr = lineEnd + 1;
 
-    printf("A\n");
-
     char pathBuffer[256];
     sprintf(pathBuffer, "%.*s_metamodel.bin", size, lineStart);
 
-    printf("B\n");
-
     File metamodel = GetFile(pathBuffer);
     CompiledModel *compiledModel = (CompiledModel *)metamodel.data;
-
-    printf("C\n");
 
 #if TEST_SOURCE_EMBEDDED
     compiledModel = (CompiledModel *)_binary_metamodel_bin_start;
@@ -268,19 +262,13 @@ int main() {
     }
 #endif
 
-    printf("D\n");
-
     printf("Output  Size: %d\n", compiledModel->outputSize);
     printf("Temp    Size: %d\n", compiledModel->tempSize);
     printf("Model   Size: %d\n", compiledModel->modelSize);
     printf("Correct Size: %d\n", compiledModel->correctSize);
     printf("Input   Size: %d\n", compiledModel->totalInputSize);
 
-    printf("E\n");
-
     char *workBuffer = (char *)malloc(256 * 1024); // 256KB
-
-    printf("F\n");
 
     // Allocate space for each memory buffer, +16 to give us some wiggle room.
     // Proper code should work without this but we will handle this later.
@@ -289,8 +277,6 @@ int main() {
     char *model = temp + compiledModel->tempSize + 16;
     char *correct = model + compiledModel->modelSize + 16;
     char *inputs = correct + compiledModel->correctSize + 16;
-
-    printf("G\n");
 
     printf("\n\n");
     printf("Output: %p\n", output);

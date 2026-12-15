@@ -125,7 +125,7 @@ if __name__ == "__main__":
         prog="Runner",
         description="Runs the entire flow. Select from the list of commands",
     )
-    allCommands = ["only-gen", "only-soft", "pc-emul", "sim-run"]
+    allCommands = ["only-gen", "only-soft", "pc", "sim"]
     parser.add_argument("command", choices=allCommands)
     parser.add_argument("--VCD", nargs="?", const="1")
     parser.add_argument("--CheckResult", nargs="?", const="1")
@@ -147,8 +147,6 @@ if __name__ == "__main__":
     #
     # Unpack arguments
     #
-    vcd = arguments.VCD == "1"
-
     generateVersat = False
     generateSoftware = False
     testSource = None
@@ -161,9 +159,11 @@ if __name__ == "__main__":
     skipClean = False
     exitAfterOnnx = False
 
-    if arguments.command == "pc-emul":
+    vcd = arguments.VCD == "1"
+
+    if arguments.command == "pc":
         testType = TestType.PC_EMUL
-    if arguments.command == "sim-run":
+    if arguments.command == "sim":
         testType = TestType.SIM_RUN
     if arguments.command == "only-gen":
         testType = TestType.ONLY_GEN

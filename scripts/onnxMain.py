@@ -1469,8 +1469,6 @@ def GenerateDebug(
 
     packedCorrectData = PackMultipleArrays(compactCorrectData)
 
-    # print(compactCorrectData[-1])
-
     # All nodes get their data from the valid data array
     # Basically any error in any node does not propagate to other nodes (only for validation purposes)
     useValidDataAsInput = True
@@ -1490,8 +1488,6 @@ def GenerateDebug(
         inputOffsets, totalInputSize = CalculateOffsetFromSize(inputSizes)
 
     print(inputOffsets, totalInputSize)
-
-    # MARK
 
     #
     # Generate fixed accel code
