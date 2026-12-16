@@ -1,5 +1,10 @@
 #!/usr/bin/python3
 
+#    Some commands:
+#
+#    ./runner.py --VCD=0 --CheckResult=1 --Profile=0 --FixedSoft=1 --TestSource=EMBED --DevVersat=1 pc Generated
+#
+
 import sys
 import os
 import glob
@@ -125,7 +130,7 @@ if __name__ == "__main__":
         prog="Runner",
         description="Runs the entire flow. Select from the list of commands",
     )
-    allCommands = ["only-gen", "only-soft", "pc", "sim"]
+    allCommands = ["gen", "pc", "sim"]
     parser.add_argument("command", choices=allCommands)
     parser.add_argument("--VCD", nargs="?", const="1")
     parser.add_argument("--CheckResult", nargs="?", const="1")
@@ -147,8 +152,6 @@ if __name__ == "__main__":
     #
     # Unpack arguments
     #
-    generateVersat = False
-    generateSoftware = False
     testSource = None
     checkResult = None
     testProfile = None
@@ -159,18 +162,19 @@ if __name__ == "__main__":
     skipClean = False
     exitAfterOnnx = False
 
-    vcd = arguments.VCD == "1"
+    createVCD = arguments.VCD == "1"
 
     if arguments.command == "pc":
         testType = TestType.PC_EMUL
     if arguments.command == "sim":
         testType = TestType.SIM_RUN
-    if arguments.command == "only-gen":
+    if arguments.command == "gen":
         testType = TestType.ONLY_GEN
-        generateVersat = True
-    if arguments.command == "only-soft":
-        testType = TestType.ONLY_GEN
-        generateSoftware = True
+        exitAfterOnnx = True
+
+    #
+    if testType == TestType.ONLY_GEN:
+        skipClean = True
 
     if arguments.TestSource == "TRANSFER":
         testSource = TestTransferMethod.TRANSFER
@@ -200,10 +204,6 @@ if __name__ == "__main__":
 
     if not testType:
         print("Error, no test type defined")
-
-    if testType == TestType.ONLY_GEN:
-        skipClean = True
-        exitAfterOnnx = True
 
     testName = arguments.TestName
 
@@ -338,32 +338,26 @@ if __name__ == "__main__":
         f.write(f"#endif //TEST_SOURCE_EMBEDDED\n")
         f.write("\n")
 
-        if checkResult:
-            f.write(f"#define TEST_CHECK_RESULT 1\n")
-        else:
-            f.write(f"#define TEST_CHECK_RESULT 0\n")
-        f.write("\n")
-
-        if testProfile:
-            f.write(f"#define TEST_PROFILE 1\n")
-        else:
-            f.write(f"#define TEST_PROFILE 0\n")
+        f.write(f"#define TEST_CREATE_VCD {1 if createVCD else 0}\n")
+        f.write(f"#define TEST_CHECK_RESULT {1 if checkResult else 0}\n")
+        f.write(f"#define TEST_PROFILE {1 if testProfile else 0}\n")
         f.write("\n")
 
         f.write("#endif //INCLUDED_VERSAT_CONF\n")
 
     #
-    # Actually generate Versat
+    # TODO: Right now the only thing missing to remove this command is the logic
+    #       that is contained inside versatGenerate.py
     #
-    RunCommand(f"make generate-versat USE_DEV_VERSAT={1 if devVersat else 0}")
+    #
 
-    print(testType)
+    RunCommand(f"make generate-versat USE_DEV_VERSAT={1 if devVersat else 0}")
 
     if testType == TestType.PC_EMUL:
         RunCommand("make pc-emul-run")
 
     if testType == TestType.SIM_RUN:
-        vcdArg = f"VCD={1 if arguments.VCD else 0}"
+        vcdArg = f"VCD={1 if createVCD else 0}"
         RunCommand(f"make clean sim-run INIT_MEM=1 {vcdArg}")
 
     StoreRunInfo({})

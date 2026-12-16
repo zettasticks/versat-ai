@@ -193,7 +193,7 @@ def EmitAdd(emitter, op: Operation):
     emitter.I64Array(broadCastedShape, maxDims)
 
 
-def EmitFixedAdd(f: typing.TextIO, index: int, op: Operation):
+def EmitFixedAdd(f: typing.TextIO, versat: VersatEnv, index: int, op: Operation):
     funcName = f"AddFunc_{index}"
 
     inputA = op.inputDimensions[0]
@@ -278,32 +278,57 @@ def EmitRelu(emitter, op: Operation):
     emitter.I64Array(op.inputDimensions[0])
 
 
-def EmitFixedRelu(f: typing.TextIO, index: int, op: Operation):
+def EmitFixedRelu(f: typing.TextIO, versat: VersatEnv, index: int, op: Operation):
     funcName = f"ReluFunc_{index}"
 
     totalSize = TensorSize(op.outputDimensions[0])
 
-    f.write(f"void* {funcName}(void* input,void* output)" + "{\n")
+    canAvoidLoops = True
+    maxSize = totalSize
+    while 1:
+        res = versat.SendCommand(f"get-size Top_Relu_Simple size={maxSize}")
+        assert "DONE" in res
 
-    f.write(f"  int totalSize = {totalSize};\n")
+        print(f"RELU: {res}")
+
+        if "UNFIT" in res:
+            canAvoidLoops = False
+            maxSize = maxSize // 2
+        else:
+            break
+
+    f.write(f"void* {funcName}(void* input,void* output)" + "{\n")
     f.write(
         """  
-    int64_t maxAtATime = MIN(totalSize, 1024);
-    float *inputView = (float *)input;
-    float *outputView = (float *)output;
-    for (int64_t i = 0; i < totalSize; i += maxAtATime) {
-        versat_printf("%d\\n",i);
-        int size = MIN(maxAtATime, totalSize - i);
+  float *inputView = (float *)input;
+  float *outputView = (float *)output;\n"""
+    )
 
-        Final_Top_Relu_Simple(&inputView[i], &outputView[i], size);
+    if canAvoidLoops:
+        f.write(f"  Final_Top_Relu_Simple(inputView,outputView, {maxSize});\n")
+        f.write("  RunAccelerator(1);\n")
+    else:
+        f.write(f"  int totalSize = {totalSize};\n")
+        f.write(f"  int transferSize = {maxSize};\n")
+        f.write(
+            """  
+  for (int64_t i = 0; i < totalSize; i += transferSize) {
+    versat_printf("%d\\n",i);
+    int size = MIN(transferSize, totalSize - i);
 
-        RunAccelerator(1);
-    }
+    Final_Top_Relu_Simple(&inputView[i], &outputView[i], size);
 
-    VERSAT_DisableReadsAndWrites();
-    RunAccelerator(2);
+    RunAccelerator(1);
+  }"""
+        )
 
-    return output;
+    f.write(
+        """
+  VERSAT_DisableReadsAndWrites();
+  RunAccelerator(2);
+  versat_printf("Finished RELU\\n");
+
+  return output;
 }\n"""
     )
 
@@ -367,7 +392,7 @@ def EmitMaxPool(emitter, op: Operation):
     emitter.I64Array(op.outputDimensions[0])
 
 
-def EmitFixedMaxPool(f: typing.TextIO, index: int, op: Operation):
+def EmitFixedMaxPool(f: typing.TextIO, versat: VersatEnv, index: int, op: Operation):
     funcName = f"MaxPoolFunc_{index}"
     attr = GetAttributesForOperator(op)
 
@@ -506,7 +531,9 @@ averagePoolAttributes = {
 }
 
 
-def EmitFixedAveragePool(f: typing.TextIO, index: int, op: Operation):
+def EmitFixedAveragePool(
+    f: typing.TextIO, versat: VersatEnv, index: int, op: Operation
+):
     funcName = f"AveragePoolFunc_{index}"
     attr = GetAttributesForOperator(op)
 
@@ -690,7 +717,7 @@ def EmitConv(emitter, op: Operation):
     emitter.I64Array(op.outputDimensions[0])
 
 
-def EmitFixedConv(f: typing.TextIO, index: int, op: Operation):
+def EmitFixedConv(f: typing.TextIO, versat: VersatEnv, index: int, op: Operation):
     funcName = f"ConvFunc_{index}"
 
     attr = GetAttributesForOperator(op)
@@ -1102,7 +1129,7 @@ def EmitReshape(emitter, op: Operation):
     emitter.I64Array(op0)
 
 
-def EmitFixedReshape(f: typing.TextIO, index: int, op: Operation):
+def EmitFixedReshape(f: typing.TextIO, versat: VersatEnv, index: int, op: Operation):
     funcName = f"ReshapeFunc_{index}"
 
     inputA = op.inputDimensions[0]
@@ -1175,7 +1202,7 @@ def EmitMatMul(emitter, op: Operation):
     emitter.I64Array(res)
 
 
-def EmitFixedMatMul(f: typing.TextIO, index: int, op: Operation):
+def EmitFixedMatMul(f: typing.TextIO, versat: VersatEnv, index: int, op: Operation):
     attr = GetAttributesForOperator(op)
 
     isBTransposed = attr["isBTransposed"]
@@ -1384,7 +1411,7 @@ def EmitSoftmax(emitter, op: Operation):
     emitter.I64Array(op.inputDimensions[0])
 
 
-def EmitFixedSoftmax(f: typing.TextIO, index: int, op: Operation):
+def EmitFixedSoftmax(f: typing.TextIO, versat: VersatEnv, index: int, op: Operation):
     funcName = f"SoftmaxFunc_{index}"
 
     f.write(f"void* {funcName}(void* input,void* output)" + "{\n")
@@ -1540,7 +1567,7 @@ def EmitBatchNormalization(emitter, op: Operation):
     emitter.I64Array(op.inputDimensions[0])
 
 
-def EmitFixedBatchNorm(f: typing.TextIO, index: int, op: Operation):
+def EmitFixedBatchNorm(f: typing.TextIO, versat: VersatEnv, index: int, op: Operation):
     funcName = f"BatchNormalizationFunc_{index}"
 
     f.write(
@@ -1667,7 +1694,7 @@ def EmitDropout(emitter, op: Operation):
     emitter.I64Array(op.inputDimensions[0])
 
 
-def EmitFixedDropout(f: typing.TextIO, index: int, op: Operation):
+def EmitFixedDropout(f: typing.TextIO, versat: VersatEnv, index: int, op: Operation):
     funcName = f"DropoutFunc_{index}"
 
     f.write(f"void* {funcName}(void* input,void* output)" + "{\n")
@@ -1737,7 +1764,7 @@ def EmitLRN(emitter, op: Operation):
     emitter.I64Array(op.inputDimensions[0])
 
 
-def EmitFixedLRN(f: typing.TextIO, index: int, op: Operation):
+def EmitFixedLRN(f: typing.TextIO, versat: VersatEnv, index: int, op: Operation):
     funcName = f"LRNFunc_{index}"
 
     f.write(f"void* {funcName}(void* input,void* out)" + "{\n")
@@ -1913,7 +1940,7 @@ def EmitGemm(emitter, op: Operation):
     emitter.I64Array(cShape)
 
 
-def EmitFixedGemm(f: typing.TextIO, index: int, op: Operation):
+def EmitFixedGemm(f: typing.TextIO, versat: VersatEnv, index: int, op: Operation):
     funcName = f"GemmFunc_{index}"
 
     f.write(f"void* {funcName}(void *inA, void *inB, void *inC, void *out)" + "{\n")

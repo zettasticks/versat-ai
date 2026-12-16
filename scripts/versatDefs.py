@@ -1,5 +1,6 @@
 import sys
 
+import subprocess as sp
 from typing import Callable
 from dataclasses import dataclass, field
 from enum import Enum, auto
@@ -638,3 +639,30 @@ class MemoryAllocation:
 
     # Calculated by memory allocator function
     offset: int = -1
+
+
+@dataclass
+class VersatEnv:
+    process: "sp.Popen"
+
+    def IsDone(self):
+        terminated = self.process.returncode != None
+        return terminated
+
+    def SendCommand(self, cmd):
+        print(f"Gonna send command: {cmd}")
+        withNewline = cmd + "\n"
+        self.process.stdin.write(withNewline)
+        line = None
+        while 1:
+            line = self.process.stdout.readline()
+            if not line:
+                print("Versat did not return a DONE. Something is wrong")
+                break
+
+            if "[DONE]" in line:
+                break
+            else:
+                print(f"Versat:{line}")
+
+        return line

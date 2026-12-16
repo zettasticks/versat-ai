@@ -7,9 +7,6 @@
 #define exit(...) ((void)0)
 void clear_cache();
 
-#define MIN(A, B) ((A < B ? A : B))
-#define MAX(A, B) ((A > B ? A : B))
-
 // Care when using this, when not debugging this just crashes the program
 #define DEBUG_BREAK() __asm__("int3")
 

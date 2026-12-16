@@ -1,15 +1,22 @@
-[0] We added the 'entireWindowInsidePadding' field to the AdvancedWindow struct but still need to add the logic to
-every place that needs it. We can also try to figure out if we can find a simpler way of doing this but I doubt it.
+TODO:
 
-[2] Why is the memory allocator using memoryRequired = 4 to start the calculation if the TensorSize function already multiples by 4? We might be using 4 times more output memory than required.
+   [] - The folder organization is clubersome and disorienting. Mixing generated files with non generated is problematic. Mixing onnx scripts with py2 scripts is also problematic. Generated content should be put into a single folder and then copied to the final position on the setup folder in a final step (after running py2).
+
+   [] - The current onnx + versat generation script is not good. We cannot add versat to nix because of the python package incompatibilities. We need to separate them into two portions. A ONNX portion that ends by generating a cModel and then a Versat portion that picks the cModel and processes it.
+
+   [] - versatGenerate.py script is not necessary anymore. Need to move the logic to the part that ends up generating versat.
+
+   [] - The onnx graph and related logic is a bit clubersome, probably because the object oriented approach and not properly updating the values that we care about.
+
+   [] - At some point I might want to implement fast rules, but it depends on how easy dependency propagation becomes.
+
+   [] - Because we might want to "repeat" versat functions (no point in generating different functions with the same parameters)
+
+
 
 [3] The memory interface is not big enough. In simulation and for small problems it is enough but eventually we will reach a point where it is not enough. The easy way of increasing it using py2 is also the slowest since we end up waiting minutes for the hex script to run. And when using fpga we are gonna wait minutes for gigabyte files to transfer between computers.
 
 [5] Is there a need for InstantiatedAttribute? It only contains 2 members and it appears we do not use the first one ever.
-
-[6] Need to take a look at the Group variable for Convolutions. Generated test was probably not properly testing this value
-
-[7] Softmax memory size seems bugged for some reason. It does not cause problems for itself but causes other tests to fail after running a big example. 
 
 [8] Generating defines to access the emitted data is error prone. Consider replacing it with an inline function approach, maybe.
 
@@ -20,19 +27,3 @@ every place that needs it. We can also try to figure out if we can find a simple
       |      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
 
 need to disable verilator debug mode and only enabled when actually debugging stuff. 
-
-/*
-
-Major graph optimizations:
-
-2) Having to perform the conversion between NCHW and NHWC as a preprocessing layer is also problematic. It would be better if we could preserve NHWC data layout as much as possible
-
-3) Operations like Relu and FixPad could work directly on the input memory instead of realocation
-stuff and moving it. For FixPad this would also avoid a large amount of extra copy.
-For this to work we would need to be able to tell the memory allocator about this fact and 
-also make it so that the operators themselves know about this and to use a more efficient
-path in these situations.
-
-(For the know part, a simple if(input == output) check inside is enough).
-
-*/

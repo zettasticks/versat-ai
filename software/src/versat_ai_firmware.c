@@ -208,7 +208,7 @@ int main() {
   SetVersatDebugPrintfFunction(printf);
   versat_init(VERSAT0_BASE);
 
-  ConfigCreateVCD(false);
+  ConfigCreateVCD(TEST_CREATE_VCD);
 
   Versat_SetTimeReset(timer_reset);
   Versat_SetTimeMeasurementFunction(timer_get_count);
@@ -395,7 +395,7 @@ int main() {
 
   SetVersatDebugPrintfFunction(printf);
   versat_init(VERSAT0_BASE);
-  ConfigCreateVCD(false);
+  ConfigCreateVCD(TEST_CREATE_VCD);
 
   Versat_SetTimeReset(timer_reset);
   Versat_SetTimeMeasurementFunction(timer_get_count);

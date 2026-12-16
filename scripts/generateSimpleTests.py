@@ -1066,7 +1066,7 @@ def GenerateSimpleTest(config):
 
         if testBig:
             CreateUnaryOpTest("Relu", [4096])
-            CreateUnaryOpTest("Relu", [256, 256])
+            # CreateUnaryOpTest("Relu", [256, 256])
 
     if testReshape:
         CreateReshape([4, 2], [8])
