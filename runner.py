@@ -1,8 +1,11 @@
 #!/usr/bin/python3
 
-#    Some commands:
 #
-#    ./runner.py --VCD=0 --CheckResult=1 --Profile=0 --FixedSoft=1 --TestSource=EMBED --DevVersat=1 pc Generated
+#   Do not run this script inside the nix-shell or the python environment.
+#
+#   Some commands:
+#
+#   ./runner.py --VCD=0 --CheckResult=1 --Profile=0 --FixedSoft=1 --TestSource=EMBED --DevVersat=1 pc Generated
 #
 
 import sys
@@ -13,7 +16,10 @@ import argparse
 import subprocess as sp
 import hashlib
 import json
+import shutil
 from enum import Enum, auto
+
+from versai.codegen.codegen import CM_GenerateDebugInference
 
 # Constants
 FOLDER_NAME = "../versat_ai_V0.8.0"
@@ -104,8 +110,6 @@ def RunCommand(command, canFail=False):
 #
 # Run Info serialize/deserialize
 #
-
-
 def StoreRunInfo(info):
     try:
         with open(os.path.join(FOLDER_NAME, "runnerInfo.json"), "w") as f:
@@ -160,7 +164,7 @@ if __name__ == "__main__":
     devVersat = False
     skipOnnx = False
     skipClean = False
-    exitAfterOnnx = False
+    exitAfterGen = False
 
     createVCD = arguments.VCD == "1"
 
@@ -170,7 +174,7 @@ if __name__ == "__main__":
         testType = TestType.SIM_RUN
     if arguments.command == "gen":
         testType = TestType.ONLY_GEN
-        exitAfterOnnx = True
+        exitAfterGen = True
 
     #
     if testType == TestType.ONLY_GEN:
@@ -219,6 +223,15 @@ if __name__ == "__main__":
     #
     if not skipClean:
         RunCommand("make clean")
+        try:
+            shutil.rmtree("build")
+        except:
+            pass
+
+    try:
+        os.mkdir("build")
+    except:
+        pass
 
     #
     # Generate test
@@ -231,20 +244,29 @@ if __name__ == "__main__":
 
     # TODO: We are not properly using the test name to actually generate the test that we want.
     #       Need to move over the logic inside setupTest.py to this part
+    cModelPath = "build/Model.pkl"
 
     if not skipOnnx:
         testLocation = "tests/generated"
         modelName = "model.onnx"
+        # runOnnxCmd = f'bash -c "source ../python_env/bin/activate; python3 -m versai.onnx.main {testLocation} {modelName} {binOutputLoc} {srcOutputLoc} {namespaceName} {generatedFixedSoft}"'
+        runOnnxCmd = f'bash -c "source ../python_env/bin/activate; python3 -m versai.onnx.main {testLocation} {modelName} {cModelPath}"'
+        print(runOnnxCmd)
+
+        # NOTE: We run as command since we need to activate the onnx environment while inside the script
+        RunCommand(runOnnxCmd)
+
+    if 1:
         binOutputLoc = "resources"
         srcOutputLoc = "software/src"
         namespaceName = "Generated"
         generatedFixedSoft = fixedSoft
-        runOnnxCmd = f'bash -c "source ../python_env/bin/activate; python3 ./scripts/onnxMain.py {testLocation} {modelName} {binOutputLoc} {srcOutputLoc} {namespaceName} {generatedFixedSoft}"'
-        print(runOnnxCmd)
 
-        RunCommand(runOnnxCmd)
+        CM_GenerateDebugInference(
+            cModelPath, binOutputLoc, srcOutputLoc, namespaceName, generatedFixedSoft
+        )
 
-    if exitAfterOnnx:
+    if exitAfterGen:
         exit(0)
 
     #

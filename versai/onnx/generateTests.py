@@ -13,7 +13,6 @@ from onnx.checker import check_model
 from skl2onnx.helpers.onnx_helper import save_onnx_model
 from onnx import numpy_helper
 from dataclasses import dataclass, fields
-from onnxOperators import BroadCastShape, ExtendShape
 from pprint import pprint
 
 import sys

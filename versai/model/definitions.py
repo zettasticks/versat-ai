@@ -312,11 +312,9 @@ def IsSourceNode(inp: DataSource, nodeIndexToCheck: int):
     return False
 
 
-# A more useful representation for our use cases than having to interact with the onnx model directly
 @dataclass
 class Model:
-    # TODO: This might need to go. During graph operations we might change stuff and eventually have to
-    # TODO: The way we handle inputs is very hacky currently. Need to do a revision on this if we end up adding more logic.
+    # TODO: This is bad, operations already know if they receive data from input or not. This is just double data that causes bugs when it goes out of sync.
     modelInputs: list[InputData] = field(default_factory=list)
 
     operations: list[Operation] = field(default_factory=list)

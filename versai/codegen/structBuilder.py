@@ -1,8 +1,9 @@
-from versatDefs import *
+from versai.model.definitions import *
 
 import struct
 
-# TODO: Maybe just move this to versatCommon.py
+# Rename this to something like binaryPacker or something like that.
+# Also move a bunch of related functions inside onnx main to here.
 
 
 def EndianessToStructArg(endianess: Endianess):

@@ -14,7 +14,6 @@ TEST := Generated # Run setupTest.py to see the possible values for this
 PYTHON_ENV := ../python_env
 VERSAT_ACCEL := ./submodules/iob_versat/iob_versat.py
 VERSAT_SUBMODULE := ./submodules/VERSAT
-ALL_SCRIPTS := $(wildcard ./scripts/*.py)
 
 VERSION ?=$(shell cat ./versat_ai.py | grep version | cut -d '"' -f 4)
 
@@ -44,7 +43,7 @@ $(PYTHON_ENV):
 
 $(VERSAT_ACCEL): versatSpec.txt
 	@rm -f $(VERSAT_SUBMODULE)/iob_versat.py
-	nix-shell --run "python3 ./scripts/versatGenerate.py USE_DEV_VERSAT=$(USE_DEV_VERSAT) -AAddCount=$(VERSAT_ADD_COUNT) -AConvGridX=$(VERSAT_CONV_GRID_X) -AConvGridY=$(VERSAT_CONV_GRID_Y) AXI_DATA_W=$(VERSAT_AXI_DATA_W)"
+	nix-shell --run "python3 ./versai/versatGenerate.py USE_DEV_VERSAT=$(USE_DEV_VERSAT) -AAddCount=$(VERSAT_ADD_COUNT) -AConvGridX=$(VERSAT_CONV_GRID_X) -AConvGridY=$(VERSAT_CONV_GRID_Y) AXI_DATA_W=$(VERSAT_AXI_DATA_W)"
 
 generate-versat: 
 	$(MAKE) $(VERSAT_ACCEL) USE_DEV_VERSAT=$(USE_DEV_VERSAT)
@@ -113,7 +112,7 @@ fpga-build: test-setup
 # Need to be inside nix-shell for fast rules to work. ===============
 
 fast-versat:
-	python3 ./scripts/versatGenerate.py
+	python3 ./versai/versatGenerate.py
 
 fast-pc-no-generate:
 	cp -r ./resources ../versat_ai_V$(VERSION)/

@@ -10,15 +10,12 @@ from pprint import pprint
 from enum import Enum, auto
 from dataclasses import dataclass
 
-sys.path.append("./scripts")
-
-from generateSimpleTests import (
+from versai.onnx.generateTests import (
     GenerateTest,
     GenerateLite,
     GenerateHeavy,
     GenerateSoftmax,
 )
-from onnxMain import GenerateDebug
 
 # TODO: FIXED_LIST instead of encoding the models, it could encode the name of the tests themselves.
 #       That way we would not need to repeat the path and focusLayer everytime, we just create a Fixed test and then
@@ -149,19 +146,6 @@ def SetupTest(test, subTest):
             GenerateSoftmax(test.path)
     else:
         assert test.type != TestType.FIXED_LIST
-
-
-"""
-    GenerateDebug(
-        test.path,
-        "model.onnx",
-        "resources/",
-        "software/src",
-        subTest.name,
-        subTest.config.focusLayerRange,
-        subTest.config.mode == TestMode.SOFTWARE,
-    )
-"""
 
 
 if __name__ == "__main__":

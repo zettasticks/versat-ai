@@ -1,5 +1,5 @@
-from versatDefs import *
-from versatCommons import *
+from versai.model.definitions import *
+from versai.model.utils import *
 
 import itertools
 

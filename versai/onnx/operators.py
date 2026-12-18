@@ -2,15 +2,16 @@ from typing import Callable
 from dataclasses import dataclass, field
 from copy import copy
 import typing
-from versatCommons import *
+from versai.model.utils import *
 
-from versatDefs import (
+from versai.model.definitions import (
     Operation,
     OnnxAttribute,
     OnnxAttributeType,
     OnnxOperatorSpec,
     BroadcastType,
     PaddingType,
+    VersatEnv,
 )
 from enum import Enum, auto
 

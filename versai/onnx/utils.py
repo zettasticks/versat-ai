@@ -1,26 +1,34 @@
-# Converts a given model into an equivalent model that outputs all the intermediate results.
-
 import sys
-import os
-import glob
 
-from skl2onnx.helpers.onnx_helper import enumerate_model_node_outputs
 from skl2onnx.helpers.onnx_helper import select_model_inputs_outputs
 from skl2onnx.helpers.onnx_helper import save_onnx_model
 
-import numpy as np
 import onnx
-
 import onnxruntime as ort
 
-from onnx import __version__, IR_VERSION
-from onnx.defs import onnx_opset_version
-from onnx import numpy_helper
 
-import matplotlib.pyplot as plt
+def ONNX_CheckIfOutputExists(model, name):
+    for i in range(len(model.graph.node)):
+        for j in range(len(model.graph.node[i].input)):
+            if model.graph.node[i].input[j] == name:
+                return True
+
+        for j in range(len(model.graph.node[i].output)):
+            if model.graph.node[i].output[j] == name:
+                return True
+
+    for i in range(len(model.graph.input)):
+        if model.graph.input[i].name == name:
+            return True
+
+    for i in range(len(model.graph.output)):
+        if model.graph.output[i].name == name:
+            return True
+
+    return False
 
 
-def OnnxRenameNode(model, originalName, newName):
+def ONNX_RenameNode(model, originalName, newName):
     for i in range(len(model.graph.node)):
         for j in range(len(model.graph.node[i].input)):
             if model.graph.node[i].input[j] == originalName:
@@ -41,7 +49,7 @@ def OnnxRenameNode(model, originalName, newName):
     return model
 
 
-def AddOutputsToEachNode(model):
+def ONNX_AddOutputsToEachNode(model, prefixIn="INTERMEDIATE"):
     onnx.checker.check_model(model)
 
     shape = onnx.shape_inference.infer_shapes(model)
@@ -70,13 +78,14 @@ def AddOutputsToEachNode(model):
         # We do not want to rename the actual outputs, we still want to be able to test this model exactly as it started
         if name in modelProperOutputs:
             continue
-        newModel = OnnxRenameNode(newModel, name, f"INTERMEDIATE_{index}")
+
+        newName = f"{prefix}_{index}"
+        if ONNX_CheckIfOutputExists(newModel, name):
+            # TODO: We need to change this
+            print("Output already exists, select a new prefix and try again")
+            sys.exit(-1)
+
+        newModel = ONNX_RenameNode(newModel, name, newName)
 
     shaped = onnx.shape_inference.infer_shapes(newModel)
     return shaped
-
-
-if __name__ == "__main__":
-    model = onnx.load(sys.argv[1])
-    result = AddOutputsToEachNode(model)
-    save_onnx_model(result, sys.argv[2])
