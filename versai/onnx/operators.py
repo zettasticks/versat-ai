@@ -274,6 +274,10 @@ AddSpec(addSpec)
 reluStructure = [["dims", "int"], ["inputDims", ("int64_t", "dims")]]
 
 
+# Before progressing, I feel like we need to divide the versat memory calculations and the code generation into two steps.
+# That way we can "communicate" between operations which values have already been computed and whatnot.
+
+
 def EmitRelu(emitter, op: Operation):
     emitter.I32(len(op.inputDimensions[0]))
     emitter.I64Array(op.inputDimensions[0])

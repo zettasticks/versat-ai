@@ -19,7 +19,7 @@ import json
 import shutil
 from enum import Enum, auto
 
-from versai.codegen.codegen import CM_GenerateDebugInference
+from versai.codegen.codegen import CG_GenerateDebugInference
 
 # Constants
 FOLDER_NAME = "../versat_ai_V0.8.0"
@@ -262,7 +262,7 @@ if __name__ == "__main__":
         namespaceName = "Generated"
         generatedFixedSoft = fixedSoft
 
-        CM_GenerateDebugInference(
+        CG_GenerateDebugInference(
             cModelPath, binOutputLoc, srcOutputLoc, namespaceName, generatedFixedSoft
         )
 

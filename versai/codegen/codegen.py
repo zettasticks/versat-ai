@@ -9,9 +9,9 @@ from versai.model.utils import *
 from versai.model.memoryAllocator import *
 from versai.onnx.utils import ONNX_AddOutputsToEachNode
 from versai.onnx.operators import *
-from versai.codegen.structBuilder import StructBuilder
+from versai.codegen.binary import *
 
-from versai.model.utils import CM_UnserializeFromFile
+from versai.model.utils import M_UnserializeFromFile
 
 
 def CalculateOffsetFromSize(sizes: list[int]):
@@ -25,63 +25,7 @@ def CalculateOffsetFromSize(sizes: list[int]):
     return result, totalSize
 
 
-def PackArrayNoHeader(array, endianess: Endianess = Endianess.NATIVE):
-    dtype = array.dtype
-    data = StructBuilder(endianess)
-    for index in np.ndindex(array.shape):
-        x = array[index]
-        if dtype == np.int64:
-            data.I64(x)
-        else:
-            data.F32(x)
-
-    return data.GetContent()
-
-
-def PackMultipleArrays(arrayList, endianess: Endianess = Endianess.NATIVE):
-    data = bytearray()
-    offsets = []
-    for array in arrayList:
-        offsets.append(len(data))
-        data += PackArrayNoHeader(array)
-
-    return PackedArrays(data, offsets)
-
-
-def RemoveContentExcept(packed: PackedArrays, indexesToPreserveInOrder: list[int]):
-    content = bytearray()
-
-    newOffsets = []
-    for index in indexesToPreserveInOrder:
-        offset = packed.offsets[index]
-
-        nextOffset = 0
-        if index + 1 < len(packed.offsets):
-            nextOffset = packed.offsets[index + 1]
-        else:
-            nextOffset = len(packed.data)
-
-        newOff = len(content)
-        content = content + packed.data[offset:nextOffset]
-        newOffsets.append(newOff)
-
-    if len(newOffsets):
-        return PackedArrays(content, newOffsets)
-    else:
-        return PackedArrays(bytearray(), [])
-
-
-def RemoveContent(packed: PackedArrays, indexMap: dict[int, int]):
-    content = bytearray()
-
-    newOffsets = [0]
-    finalIndexToPackIndex = {}
-
-    for packIndex, finalIndex in indexMap:
-        finalIndexToPackIndex[finalIndex] = packIndex
-
-
-def CM_GenerateDebugInference(
+def CG_GenerateDebugInference(
     cModelFilePath: str,
     binOutputLocation: str,
     sourceOutputLocation: str,
@@ -104,7 +48,7 @@ def CM_GenerateDebugInference(
         sys.exit(0)
 
     with open(cModelFilePath, "rb") as f:
-        cModel = CM_UnserializeFromFile(f)
+        cModel = M_UnserializeFromFile(f)
 
     # At this point graph is compressed. Node indexes match array
     # index and any superfluous data has been removed
@@ -453,7 +397,7 @@ def CM_GenerateDebugInference(
     #       to iterate the data, therefore guaranteeing that stuff lines up correctly.
     #       This is good enough for now and it would only be worth it if we end up changing
     #       this stuff a lot more and I currently doubt that we will.
-    packer = StructBuilder()
+    packer = BinaryPacker()
     packer.U32(cModel.outputMemoryNeeded)
     packer.U32(cModel.tempMemoryNeeded)
     packer.U32(len(packedInitializers.data))
@@ -476,7 +420,7 @@ def CM_GenerateDebugInference(
     for op in cModel.operations:
         spec = operatorNameToSpec[op.opName]
 
-        opInfo = StructBuilder()
+        opInfo = BinaryPacker()
 
         # Operator size gets prepended at the end.
 

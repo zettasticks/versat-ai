@@ -19,7 +19,6 @@ from onnx.helper import (
 from onnx.checker import check_model
 import onnxruntime as ort
 
-
 import numpy as np
 
 
@@ -47,18 +46,6 @@ class OptimizationRules(Enum):
     # Data,(Data -> Transpose) -> MatMul(bIsTransposed = True)
     # Conv Stuff
     CONV_NCHW_TO_NHWC = auto()
-
-
-@dataclass
-class PackedArrays:
-    data: bytes
-    offsets: list[int]
-
-
-class Endianess(Enum):
-    NATIVE = auto()  # NATIVE
-    LITTLE_ENDIAN = auto()
-    BIG_ENDIAN = auto()
 
 
 class DataSourceType(Enum):
@@ -643,7 +630,7 @@ class MemoryAllocation:
 class VersatEnv:
     process: "sp.Popen"
 
-    def IsDone(self):
+    def Done(self):
         terminated = self.process.returncode != None
         return terminated
 

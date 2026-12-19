@@ -136,11 +136,7 @@ void *Versat_Reshape(void *data, void *shape, void *output, int index,
 
 // Currently hardcoded for 2D kernels.
 void *Versat_MaxPool(void *inputX, void *output, int index, MaxPoolInfo *info) {
-  // forceDoubleLoop = true;
 #if ACCEL_MAXPOOL
-  // volatile Top_MaxpoolConfig *config = &accelConfig->Top_Maxpool;
-  // ActivateMergedAccelerator(MergeType_Top_Maxpool);
-
   int64_t *inputDims = VERSAT_MaxPoolInfo_inputDims(info);
   int channels = inputDims[1];
 

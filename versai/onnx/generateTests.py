@@ -1862,14 +1862,13 @@ def GenerateTest(outputPath):
     # CreateGemm([2, 2], [2, 2])
     # CreateMaxPool([1, 1, 4, 4], [2, 2], [2, 2], "NOTSET", [0, 0, 0, 0])
     # CreateAveragePool([1, 1, 4, 4], [2, 2], [2, 2], "NOTSET", [0, 0, 0, 0])
-
     # CreateTranspose([2, 2], [0, 1])
 
     config.testAdd = 0
-    config.testRelu = 1
+    config.testRelu = 0
     config.testReshape = 0
     config.testTranspose = 0
-    config.testMaxPool = 0
+    config.testMaxPool = 1
     config.testAveragePool = 0
     config.testMatMul = 0
     config.testDropout = 0

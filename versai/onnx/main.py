@@ -8,7 +8,6 @@ from versai.model.definitions import *
 from versai.model.utils import *
 from versai.onnx.utils import ONNX_AddOutputsToEachNode
 from versai.onnx.operators import *
-from versai.codegen.structBuilder import StructBuilder
 
 from copy import copy
 import argparse
@@ -293,60 +292,6 @@ def RunModel(model: Model, originalOnnxModel, inputs):
         outputs[index] = mappedOutputs[op.outputName]
 
     return ModelRunResult(outputs)
-
-
-class CDataEmitter:
-    def __init__(self):
-        self.arrays = []
-        self.namedArrays = []
-
-    def EmitNamedArray(self, name, dtype, data):
-        self.namedArrays.append(TypedArray(dtype, copy(data), name))
-
-    def EmitArray(self, dtype, data):
-        assert isinstance(data, list)
-        index = len(self.arrays)
-
-        self.arrays.append(TypedArray(dtype, copy(data)))
-
-        return CDataHandle(index)
-
-    def Representation(self):
-        content = ""
-
-        def ItemRepr(item):
-            if isinstance(item, CDataHandle):
-                return f"temp_{item.index}"
-            elif isinstance(item, list):
-                return "{" + ",".join([ItemRepr(x) for x in item]) + "}"
-            else:
-                return str(item)
-
-        for index, tarray in enumerate(self.arrays):
-            dtype = tarray.dtype
-            data = tarray.data
-
-            content += (
-                f"static {dtype} temp_{index}[] = "
-                + "{"
-                + ",".join(ItemRepr(x) for x in data)
-                + "};\n"
-            )
-
-        for index, tarray in enumerate(self.namedArrays):
-            dtype = tarray.dtype
-            data = tarray.data
-            name = tarray.name
-            amount = len(tarray.data)
-
-            content += (
-                f"static {dtype} {name}[{amount}] = "
-                + "{"
-                + ",".join(ItemRepr(x) for x in data)
-                + "};\n"
-            )
-
-        return content
 
 
 # Copied from onnxruntime/tools/python/remove_initializer_from_input.py
@@ -1341,9 +1286,8 @@ def ONNX_CModelFromONNXTest(
     #
     # Serialize and output
     #
-
     with open(outputFilePath, "wb") as f:
-        CM_SerializeToFile(cModel, f)
+        M_SerializeToFile(cModel, f)
 
 
 if __name__ == "__main__":

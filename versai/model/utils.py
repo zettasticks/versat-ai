@@ -15,7 +15,7 @@ def TensorSize(tensor: list[int]):
     return reduce(lambda x, y: x * y, tensor)
 
 
-def CM_SerializeNPArray(npArray):
+def M_SerializeNPArray(npArray):
     if npArray is None:
         return None
 
@@ -24,26 +24,26 @@ def CM_SerializeNPArray(npArray):
     return fakeFile.getvalue()
 
 
-def CM_UnserializeNPArray(serialized):
+def M_UnserializeNPArray(serialized):
     fakeFile = io.BytesIO(serialized)
     array = np.load(fakeFile)
     return array
 
 
 # File opened in 'wb' mode
-def CM_SerializeToFile(cModel, file):
+def M_SerializeToFile(cModel, file):
     # NOTE: We need to do this otherwise different numpy versions
     #       We silenty replace the data with numpy save and load serialized byte values
     for op in cModel.operations:
         for inp in op.inputs:
-            inp.data = CM_SerializeNPArray(inp.data)
+            inp.data = M_SerializeNPArray(inp.data)
 
-        op.correctOutputData = CM_SerializeNPArray(op.correctOutputData)
+        op.correctOutputData = M_SerializeNPArray(op.correctOutputData)
 
     pickle.dump(cModel, file, protocol=5)
 
 
-def CM_UnserializeFromFile(file):
+def M_UnserializeFromFile(file):
     try:
         cModel = pickle.load(file)
     except Exception as e:
@@ -55,8 +55,8 @@ def CM_UnserializeFromFile(file):
 
     for op in cModel.operations:
         for inp in op.inputs:
-            inp.data = CM_UnserializeNPArray(inp.data)
+            inp.data = M_UnserializeNPArray(inp.data)
 
-        op.correctOutputData = CM_UnserializeNPArray(op.correctOutputData)
+        op.correctOutputData = M_UnserializeNPArray(op.correctOutputData)
 
     return cModel

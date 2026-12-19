@@ -640,35 +640,25 @@ static intptr_t NoConvert(float f) {
 static void MaxPool_ProcessWindow(AdvancedWindow w, int channel, void *input,
                                   void *output, ExtraInfo extra) {
 #if ACCEL_MAXPOOL
-  // volatile Top_MaxpoolConfig *config = &accelConfig->Top_Maxpool;
+  int inputImageW = extra.inputImageW;
+  int inputImageH = extra.inputImageH;
 
-  // int64_t *inputDims = VERSAT_MaxPoolInfo_inputDims(info);
-  // int64_t *outputDims = VERSAT_MaxPoolInfo_outputDims(info);
-  // int *strideDims = VERSAT_MaxPoolInfo_strideDims(info);
-
-  int inputImageW = extra.inputImageW; // inputDims[3];
-  int inputImageH = extra.inputImageH; // inputDims[2];
-
-  int outputImageW = extra.outputImageW; // outputDims[3];
-  int outputImageH = extra.outputImageH; // outputDims[2];
+  int outputImageW = extra.outputImageW;
+  int outputImageH = extra.outputImageH;
 
   int cInStart = channel * inputImageH * inputImageW;
   int cOutStart = channel * outputImageH * outputImageW;
 
   int stride = w.actualKernelW * w.actualKernelH;
 
-  int strideW = extra.strideW; // strideDims[1];
-  int strideH = extra.strideH; // strideDims[0];
+  int strideW = extra.strideW;
+  int strideH = extra.strideH;
 
-  Final_Top_Maxpool_Features(input, w.inputX, w.inputY, cInStart,
-                             w.actualKernelW, w.actualKernelH, inputImageW,
-                             w.outputW, w.outputH, strideW, strideH);
+  Final_Top_Maxpool_All(input, output, w.inputX, w.inputY, cInStart,
+                        w.actualKernelW, w.actualKernelH, inputImageW,
+                        w.outputW, w.outputH, strideW, strideH, w.outputX,
+                        w.outputY, cOutStart, outputImageW, stride);
 
-  Final_Top_Maxpool_Output(output, w.outputX, w.outputY, cOutStart, w.outputW,
-                           w.outputH, outputImageW, stride);
-
-  Final_Top_Maxpool_Stride(stride);
-  // config->accum.strideMinusOne = stride - 1;
   StartAccelerator();
 #endif
 }

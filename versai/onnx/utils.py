@@ -6,6 +6,18 @@ from skl2onnx.helpers.onnx_helper import save_onnx_model
 import onnx
 import onnxruntime as ort
 
+"""
+
+# ONNX graph functions
+
+bool  ONNX_CheckIfOutputExists(model, name)
+model ONNX_RenameNode(model, originalName, newName)
+model ONNX_AddOutputsToEachNode(model, prefixIn="INTERMEDIATE")
+
+# 
+
+"""
+
 
 def ONNX_CheckIfOutputExists(model, name):
     for i in range(len(model.graph.node)):
