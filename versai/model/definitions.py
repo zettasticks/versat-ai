@@ -634,6 +634,10 @@ class VersatEnv:
         terminated = self.process.returncode != None
         return terminated
 
+    def Terminate(self):
+        self.SendCommand("quit")
+        self.process.wait(timeout=5)
+
     def SendCommand(self, cmd):
         print(f"Gonna send command: {cmd}")
         withNewline = cmd + "\n"

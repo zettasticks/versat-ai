@@ -1881,7 +1881,7 @@ def GenerateTest(outputPath):
     config.testConv = 0
     config.generateOneOfEach = 0
     config.generativeTests = 0
-    config.testBig = 1
+    config.testBig = 0
 
     if False:
         # CreateConvolution([1, 2, 2, 2], 2, [2, 2], [2, 2], [1, 1], 1)

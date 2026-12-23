@@ -471,6 +471,18 @@ def EmitFixedMaxPool(f: typing.TextIO, versat: VersatEnv, index: int, op: Operat
             else:
                 rightPadH += 1
 
+    # canAvoidLoops = True
+    if 0:
+        while 1:
+            res = versat.SendCommand(f"get-size Top_Maxpool_All")
+            assert "DONE" in res
+
+            if "UNFIT" in res:
+                canAvoidLoops = False
+                # maxSize = maxSize // 2
+            else:
+                break
+
     f.write("  ExtraInfo extra = {")
     f.write(
         f"{strideW},{strideH},{kernelW},{kernelH},{inputImageW},{inputImageH},{inputImageC},"
