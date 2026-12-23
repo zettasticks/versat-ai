@@ -471,51 +471,71 @@ def EmitFixedMaxPool(f: typing.TextIO, versat: VersatEnv, index: int, op: Operat
             else:
                 rightPadH += 1
 
-    # canAvoidLoops = True
-    if 0:
+    # This is what we want to maximize
+    attemptW = inputImageW
+    attemptH = inputImageH
+    if 1:
+
         while 1:
-            res = versat.SendCommand(f"get-size Top_Maxpool_All")
+            res = versat.SendCommand(f"get-size Top_Maxpool_All sizeW={attemptW} sizeH={attemptH} kernelW={kernelW} kernelH={kernelH} imageWidth={inputImageW} strideW={strideW} strideH={strideH} outputImageW={outputImageW} inStartX=0 inStartY=0 inStartC=0 outStartX=0 outStartY=0 outStartC=0")
             assert "DONE" in res
 
             if "UNFIT" in res:
-                canAvoidLoops = False
-                # maxSize = maxSize // 2
+                if attemptH != 1:
+                    attemptH -= 1
+                if attemptH == 1:
+                    attemptW -= 1
             else:
                 break
 
-    f.write("  ExtraInfo extra = {")
-    f.write(
-        f"{strideW},{strideH},{kernelW},{kernelH},{inputImageW},{inputImageH},{inputImageC},"
-    )
-    f.write(f"{outputImageW},{outputImageH},{outputImageC},")
-    f.write(f"{leftPadW},{leftPadH},{rightPadW},{rightPadH},{padW},{padH}")
-    f.write("};\n")
+    f.write(f"""
+    for(int outC = 0; outC < {outputImageC}; outC++){{
+        int inCSize = outC * {inputImageW * inputImageH};
+        int outCSize = outC * {outputImageW * outputImageH};
+        Final_Top_Maxpool_All(inputX,output,0,0,inCSize,{kernelW},{kernelH},{inputImageW},{attemptW},{attemptH},{strideW},{strideH},0,0,outCSize,{outputImageW});
+        RunAccelerator(1);
+    }}
 
-    f.write("  int64_t inputDims[] = {" + ",".join([str(x) for x in inputA]) + "};\n")
-    f.write(
-        """
-  int channels = inputDims[1];
+    VERSAT_DisableReadsAndWrites();
+    RunAccelerator(2);
+    return output;
+}}\n
+        """)
 
-  // MaxPool is currently using NCHW. We iterate by channels since there is no
-  // gain in passing a window that spans channels.
+    if 0:
+        f.write("  ExtraInfo extra = {")
+        f.write(
+            f"{strideW},{strideH},{kernelW},{kernelH},{inputImageW},{inputImageH},{inputImageC},"
+        )
+        f.write(f"{outputImageW},{outputImageH},{outputImageC},")
+        f.write(f"{leftPadW},{leftPadH},{rightPadW},{rightPadH},{padW},{padH}")
+        f.write("};\n")
 
-  // For MaxPool using NHWC the approach might be different.
-  // We might want to use windows that span channels
-  for (int c = 0; c < channels; c++) {
-    WindowGen genInst = StartWindowGen(&extra, false, false);
-    WindowGen *gen = &genInst;
+        f.write("  int64_t inputDims[] = {" + ",".join([str(x) for x in inputA]) + "};\n")
+        f.write(
+            """
+      int channels = inputDims[1];
 
-    for (; WindowGen_Valid(gen); WindowGen_Advance(gen)) {
-      AdvancedWindow w = WindowGen_Get(gen);
-      MaxPool_ProcessWindow(w, c, inputX, output, extra);
-    }
-  }
+      // MaxPool is currently using NCHW. We iterate by channels since there is no
+      // gain in passing a window that spans channels.
 
-  VERSAT_DisableReadsAndWrites();
-  RunAccelerator(2);
-  return output;
-}\n"""
-    )
+      // For MaxPool using NHWC the approach might be different.
+      // We might want to use windows that span channels
+      for (int c = 0; c < channels; c++) {
+        WindowGen genInst = StartWindowGen(&extra, false, false);
+        WindowGen *gen = &genInst;
+
+        for (; WindowGen_Valid(gen); WindowGen_Advance(gen)) {
+          AdvancedWindow w = WindowGen_Get(gen);
+          MaxPool_ProcessWindow(w, c, inputX, output, extra);
+        }
+      }
+
+      VERSAT_DisableReadsAndWrites();
+      RunAccelerator(2);
+      return output;
+    }\n"""
+        )
 
 
 MaxPoolSpec = OnnxOperatorSpec(

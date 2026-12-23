@@ -5,7 +5,7 @@
 #
 #   Some commands:
 #
-#   ./runner.py --VCD=0 --CheckResult=1 --Profile=0 --FixedSoft=1 --TestSource=EMBED --DevVersat=1 pc Generated
+#   ./runner.py --VCD=0 --CheckResult=1 --Profile=0 --FixedSoft=1 --TestSource=EMBED --DevVersat=1 --Fast=0 pc Generated
 #
 
 import sys
@@ -26,7 +26,6 @@ from versai.codegen.codegen import CG_GenerateDebugInference
 FOLDER_NAME = "../versat_ai_V0.8.0"
 SPEC_NAME = "versatSpec.txt"
 
-
 @dataclass
 class TestParams:
     testSource = None
@@ -35,9 +34,6 @@ class TestParams:
     fixedSoft = None
     testType = None
     devVersat = False
-    skipOnnx = False
-    skipClean = False
-    exitAfterGen = False
     fast = False
     createVCD = False
 
@@ -166,6 +162,7 @@ def MakeDirs():
 
 def GenerateTest():
     RunCommand("make generate-test")
+
 
 def RunOnnx():
     global t
@@ -403,7 +400,7 @@ if __name__ == "__main__":
         prog="Runner",
         description="Runs the entire flow. Select from the list of commands",
     )
-    allCommands = ["gen", "pc", "sim"]
+    allCommands = ["gen", "pc", "sim", "onnx"]
     parser.add_argument("command", choices=allCommands)
     parser.add_argument("--VCD", nargs="?", const="1")
     parser.add_argument("--CheckResult", nargs="?", const="1")
@@ -435,10 +432,6 @@ if __name__ == "__main__":
         t.testType = TestType.SIM_RUN
     if arguments.command == "gen":
         t.testType = TestType.ONLY_GEN
-        t.exitAfterGen = True
-
-    if t.testType == TestType.ONLY_GEN:
-        t.skipClean = True
 
     if arguments.TestSource == "TRANSFER":
         t.testSource = TestTransferMethod.TRANSFER
@@ -463,9 +456,6 @@ if __name__ == "__main__":
     if arguments.DevVersat == "1":
         t.devVersat = True
 
-    if arguments.SkipOnnx == "1":
-        t.skipOnnx = True
-
     if arguments.Fast == "1":
         t.fast = True
 
@@ -479,59 +469,64 @@ if __name__ == "__main__":
         print("Error, file transfer method must be EMBED in order to use fixedSoft")
         exit(-1)
 
-    if t.fast:
+    if t.testType == TestType.ONLY_GEN:
         MakeDirs()
         GenerateTest()
         RunOnnx()
         GenerateCode()
         GenerateResourcesEmbed()
 
-        copyPair = [
-            ("./software", "../versat_ai_V0.8.0/software"),
-            ("./hardware", "../versat_ai_V0.8.0/hardware"),
-            ("./submodules/iob_versat/software", "../versat_ai_V0.8.0/software"),
-            ("./submodules/iob_versat/hardware", "../versat_ai_V0.8.0/hardware"),
-            ("./resources", "../versat_ai_V0.8.0/resources")
-        ]
-
-        def CopyIfNewer(srcPath,dstPath):
-            srcStat = os.stat(srcPath).st_mtime
-            dstStat = None
-            try:
-                dstStat = os.stat(dstPath).st_mtime
-            except:
-                pass
-
-            if(dstStat == None or srcStat - dstStat > 1):
-                shutil.copy2(srcPath, dstPath)
-
-        for src,dst in copyPair:
-            shutil.copytree(src,dst,dirs_exist_ok=True,copy_function=CopyIfNewer)
-
-        RunCommand('nix-shell --run "make fast-pc-no-generate"')
-
-        sys.exit(0)
-
-    if not t.skipClean:
-        Clean()
-    MakeDirs()
-    GenerateTest()
-    if not t.skipOnnx:
-        RunOnnx()
-    GenerateCode()
-    if t.exitAfterGen:
-        exit(0)
-    GenerateResourcesEmbed()
-
-    #
-    # TODO: Right now the only thing missing to remove this command is the logic
-    #       that is contained inside versatGenerate.py
-    # RunCommand(f"make generate-versat USE_DEV_VERSAT={1 if t.devVersat else 0}")
-
     if t.testType == TestType.PC_EMUL:
-        RunCommand("make pc-emul-run")
+        if t.fast:
+            MakeDirs()
+            GenerateTest()
+            RunOnnx()
+            GenerateCode()
+            GenerateResourcesEmbed()
+
+            copyPair = [
+                ("./software", "../versat_ai_V0.8.0/software"),
+                ("./hardware", "../versat_ai_V0.8.0/hardware"),
+                ("./submodules/iob_versat/software", "../versat_ai_V0.8.0/software"),
+                ("./submodules/iob_versat/hardware", "../versat_ai_V0.8.0/hardware"),
+                ("./resources", "../versat_ai_V0.8.0/resources"),
+            ]
+
+            def CopyIfNewer(srcPath, dstPath):
+                srcStat = os.stat(srcPath).st_mtime
+                dstStat = None
+                try:
+                    dstStat = os.stat(dstPath).st_mtime
+                except:
+                    pass
+
+                if dstStat == None or srcStat - dstStat > 1:
+                    shutil.copy2(srcPath, dstPath)
+
+            for src, dst in copyPair:
+                shutil.copytree(src, dst, dirs_exist_ok=True, copy_function=CopyIfNewer)
+
+            RunCommand('nix-shell --run "make fast-pc-no-generate"')
+
+        if not t.fast:
+            Clean()
+            MakeDirs()
+            GenerateTest()
+            RunOnnx()
+            GenerateCode()
+            GenerateResourcesEmbed()
+
+            if t.testType == TestType.PC_EMUL:
+                RunCommand("make pc-emul-run")
 
     if t.testType == TestType.SIM_RUN:
+        Clean()
+        MakeDirs()
+        GenerateTest()
+        RunOnnx()
+        GenerateCode()
+        GenerateResourcesEmbed()
+
         vcdArg = f"VCD={1 if t.createVCD else 0}"
         RunCommand(f"make sim-run INIT_MEM=1 {vcdArg}")
 

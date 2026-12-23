@@ -421,6 +421,8 @@ def ONNX_CModelFromONNXTest(
     testModelLocation = os.path.join(testFolderPath, modelName)
 
     model = onnx.load(testModelLocation)
+
+    # Model modifications
     remove_initializer_from_input(model)
     model = ONNX_AddOutputsToEachNode(model)
     onnx.checker.check_model(model)
@@ -702,7 +704,11 @@ def ONNX_CModelFromONNXTest(
     for node in allOutputNodes:
         originalCorrectData = deepcopy(node.correctOutputData)
 
-    doOptimizations = False
+    doOptimizations = True
+
+    # Problem: Optimizations and graph handling are two different things.
+    #          We have the requirement that we do not want to handle padding in the fixed cases
+    #          Therefore we must push 
 
     # Simple way of ordering operations. All level 0 rules run first, followed by rules 1 and so on.
     # Everytime a rule fires level resets to zero. Meaning that we always run level 0 rules before any rule 1
@@ -732,6 +738,14 @@ def ONNX_CModelFromONNXTest(
 
                 if ruleFound:
                     break
+
+                if True and op.opName == "MaxPool":
+                    if attr.get("auto_pad", "NOTSET") == "NOTSET" and NotAllZeros(
+                        attr.get("pads", [])
+                    ):
+                        ruleFound = OptimizationRules.EXTRACT_CONV_PAD
+                        nodesChanged.append(op)
+                        break
 
                 if True and op.opName == "Conv":
                     if attr.get("auto_pad", "NOTSET") == "NOTSET" and NotAllZeros(

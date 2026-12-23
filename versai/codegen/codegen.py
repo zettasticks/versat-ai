@@ -116,6 +116,8 @@ def CG_GenerateDebugInference(
     #
     # If we want to run onnx and versat at the same time then
     # we need to handle the package problem.
+    # NOTE: We want to start this as soon as possible so that versat 
+    #       can start working in the background while we do other things
     # TODO: Missing all the parameters that versat needs to handle.
     versatExeName = os.path.join(os.path.expandvars("$VERSAT_DEV_PATH"), "versat")
     # versatExeName = "versat"
@@ -164,14 +166,8 @@ def CG_GenerateDebugInference(
                 break
 
         print("Ready to accept commands")
-    except sp.TimeoutExpired as e:
-        print("Timeout")
-    except os.OSError as e:
-        print("OSError")
-    except io.BlockingIOError as e:
-        print("BlockingError")
-    except:
-        print("Undefined exception")
+    except Exception as e:
+        print("Exception: ", e)
 
     versat = VersatEnv(process)
 

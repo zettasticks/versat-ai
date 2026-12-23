@@ -62,7 +62,8 @@ module Top_Maxpool(){
    features -> maxAccum;
    maxAccum -> output;
 ##
-   config All(addrIn: Buffer,addrOut: Buffer,inStartX,inStartY,inStartC,kernelW,kernelH,imageWidth,sizeW,sizeH,strideW,strideH,outStartX,outStartY,outStartC,outputImageW,stride){
+   config All(addrIn: Buffer,addrOut: Buffer,inStartX,inStartY,inStartC,kernelW,kernelH,imageWidth,sizeW,sizeH,strideW,strideH,outStartX,outStartY,outStartC,outputImageW){
+      var stride = kernelW * kernelH;
       maxAccum.strideMinusOne = stride - 1;
       for y  0..sizeH {
          for x  0..sizeW {

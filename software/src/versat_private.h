@@ -649,15 +649,13 @@ static void MaxPool_ProcessWindow(AdvancedWindow w, int channel, void *input,
   int cInStart = channel * inputImageH * inputImageW;
   int cOutStart = channel * outputImageH * outputImageW;
 
-  int stride = w.actualKernelW * w.actualKernelH;
-
   int strideW = extra.strideW;
   int strideH = extra.strideH;
 
   Final_Top_Maxpool_All(input, output, w.inputX, w.inputY, cInStart,
                         w.actualKernelW, w.actualKernelH, inputImageW,
                         w.outputW, w.outputH, strideW, strideH, w.outputX,
-                        w.outputY, cOutStart, outputImageW, stride);
+                        w.outputY, cOutStart, outputImageW);
 
   StartAccelerator();
 #endif
